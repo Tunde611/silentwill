@@ -111,16 +111,16 @@ jobs:
         shell: bash
         run: |
           set -e
-          REMOTE_URL=$(git remote get-url origin)
           TMP_DIR=$(mktemp -d)
           cp -r ci-out/* "$TMP_DIR/"
-          cd "$TMP_DIR"
-          git init -b ci-artifacts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-artifacts
+          git rm -rf . > /dev/null 2>&1 || true
+          rm -rf contracts tools node_modules ci-out public tests README.md server.js package.json .github .gitignore .gcloudignore
+          cp -r "$TMP_DIR"/* .
           git add -A
           git commit -m "CI capture for ${{ github.sha }}"
-          git remote add origin "$REMOTE_URL"
           git push --force origin HEAD:refs/heads/ci-artifacts
 
       - name: Enforce build exit status
