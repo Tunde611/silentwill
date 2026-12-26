@@ -40,8 +40,8 @@ export const PROOF_FALLBACK = Object.freeze({
   bscTestnet: {
     chainId: 97,
     explorerBaseUrl: "https://testnet.bscscan.com",
-    status: "ready_for_1click_wallet_deploy",
-    note: "No fake transaction hashes. Real compiled SilentWillVault artifact and real @zama-fhe/sdk 3.10.0 browser WASM bundle are live in the BSC Testnet console so you deploy directly with your own MetaMask tBNB without sharing private keys.",
+    status: "deployed_on_bsc_testnet",
+    note: "Verified shared multi-vault SilentWillVault contract is deployed on BNB Smart Chain Testnet (Chain ID 97) with zero global admin or owner privileges. Real @zama-fhe/sdk 3.10.0 browser WASM encryption is live in the BSC Testnet studio.",
     zamaOfficialContracts: {
       usdcMock: "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
       usdcMockMintVerified: "mint(address,uint256)",
@@ -50,7 +50,7 @@ export const PROOF_FALLBACK = Object.freeze({
       relayerUrl: "https://relayer.testnet.zama.org",
       sdkVersion: "@zama-fhe/sdk 3.10.0",
     },
-    vaultAddress: null,
+    vaultAddress: "0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81",
     txs: {
       createVault: null,
       syncTrust: null,

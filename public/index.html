@@ -138,6 +138,13 @@
               </div>
               <div class="wallet-menu-actions">
                 <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-switch" hidden>Switch to BNB Testnet</button>
+                <a
+                  class="wallet-menu-item wallet-menu-link"
+                  role="menuitem"
+                  href="https://www.bnbchain.org/en/testnet-faucet"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >Need tBNB? Faucet ↗</a>
                 <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-reveal">Reveal cUSDCMock Balance</button>
                 <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-copy">Copy Address</button>
                 <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-refresh">Refresh Balances</button>
@@ -372,6 +379,10 @@
                 <button type="button" class="count-pill" data-story-recipients="4">4</button>
               </div>
             </div>
+
+            <p class="nick-privacy-note">
+              Names are saved locally in this browser only and never stored onchain.
+            </p>
 
             <!-- Slot Sliders (Transition #9: Velocity Tilt bubbles built per slider) -->
             <div class="slots-list" id="slots-sliders"></div>
@@ -648,9 +659,35 @@
           <div class="panel-header">
             <div>
               <h3 class="panel-title">1. Connect &amp; Get Ready</h3>
-              <p class="panel-desc">Deploy your personal safe contract and prepare free encrypted test dollars.</p>
+              <p class="panel-desc">Uses the shared Chain 97 safe contract by default and prepares free encrypted test dollars.</p>
             </div>
-            <span class="live-pill" id="live-setup-status-pill">Setup needed</span>
+            <div class="panel-header-actions">
+              <a
+                class="step-faucet-pill"
+                href="https://www.bnbchain.org/en/testnet-faucet"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Need tBNB? Faucet ↗</a>
+              <span class="live-pill" id="live-setup-status-pill">Setup needed</span>
+            </div>
+          </div>
+
+          <!-- Always-visible Judge Quick-Start Requirements Strip -->
+          <div class="judge-prereq-strip" id="judge-prereq-strip">
+            <span class="field-label">What you need to test live on Chain 97</span>
+            <ul class="judge-prereq-list">
+              <li>
+                <strong>1. Gas (external):</strong> Get free <code>tBNB</code> from the
+                <a class="faucet-link" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noopener noreferrer">BNB Testnet Faucet ↗</a>
+                (the only external faucet needed).
+              </li>
+              <li>
+                <strong>2. Private tokens (built-in):</strong> No external stablecoin faucet needed. Tap <strong>Mint &amp; Wrap Free cUSDCMock</strong> below to auto-mint free <code>USDCMock</code>, shield it into encrypted <code>cUSDCMock</code>, and authorize the shared safe.
+              </li>
+              <li>
+                <strong>3. Beneficiaries &amp; Guardians:</strong> Need only tiny <code>tBNB</code> gas to vote or claim (no token minting needed). Revealing a payout is a free signature.
+              </li>
+            </ul>
           </div>
 
           <!-- Collapsed ready summary once connected + contract set + cUSDC ready + operator authorized -->
@@ -663,7 +700,15 @@
             <!-- Shown only when disconnected -->
             <div class="live-connect-box" id="live-connect-box">
               <p class="live-step-desc">Connect MetaMask or Rabby using the button below (or the top-right header button). Your wallet stays strictly inside this browser tab and never appears in shared links.</p>
-              <button type="button" class="primary-btn" id="btn-connect-wallet">Connect Wallet</button>
+              <div class="btn-row">
+                <button type="button" class="primary-btn" id="btn-connect-wallet">Connect Wallet</button>
+                <a
+                  class="secondary-btn faucet-btn-link"
+                  href="https://www.bnbchain.org/en/testnet-faucet"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >Get Free tBNB Faucet ↗</a>
+              </div>
             </div>
 
             <!-- Shown only when connected -->
@@ -698,30 +743,29 @@
               </div>
 
               <div class="live-form-row live-mt">
-                <!-- Deploy Contract Box -->
+                <!-- Shared Multi-Vault Safe Contract Box -->
                 <div class="live-smart-box" id="live-deploy-box">
                   <div class="live-smart-head">
                     <strong>Safe Contract</strong>
-                    <span class="live-status-tag" id="live-contract-tag">Not deployed</span>
+                    <span class="live-status-tag" id="live-contract-tag">Shared Default</span>
                   </div>
-                  <p class="live-step-desc" id="live-contract-summary">Deploy your own private SilentWillVault contract with 1 click using your tBNB, or attach the shared Chain 97 demo contract.</p>
-                  <button type="button" class="primary-btn live-full-btn" id="btn-live-deploy">Deploy Safe Contract (1-Click)</button>
+                  <p class="live-step-desc" id="live-contract-summary">Uses the shared Chain 97 SilentWillVault contract so beneficiaries and guardians auto-discover their vaults on any browser.</p>
                   <button type="button" class="secondary-btn live-full-btn" id="btn-live-use-shared">Use Shared Demo Vault Contract</button>
                 </div>
 
-                <!-- Smart Prepare Test Dollars Box (auto-skips Mint/Shield/Operator steps already done) -->
+                <!-- Smart Mint & Wrap Free cUSDCMock Box (auto-skips Mint/Shield/Operator steps already done) -->
                 <div class="live-smart-box" id="live-dollars-box">
                   <div class="live-smart-head">
-                    <strong>Private Test Dollars</strong>
+                    <strong>Free Test Dollars (cUSDCMock)</strong>
                     <span class="live-status-tag" id="live-operator-pill">Needs setup</span>
                   </div>
-                  <p class="live-step-desc">Runs only what is missing: free mint, wrap into private cUSDCMock, and vault approval.</p>
+                  <p class="live-step-desc">Runs only what is missing: free <code>USDCMock</code> mint, shield into private <code>cUSDCMock</code>, and vault approval.</p>
                   <div class="quick-chips" role="group" aria-label="Test dollar amount">
                     <button type="button" class="chip-btn" data-live-prep="100">$100</button>
                     <button type="button" class="chip-btn is-active" data-live-prep="500">$500</button>
                     <button type="button" class="chip-btn" data-live-prep="1000">$1,000</button>
                   </div>
-                  <button type="button" class="primary-btn live-full-btn" id="btn-live-prepare-dollars">Prepare Test Dollars ($500)</button>
+                  <button type="button" class="primary-btn live-full-btn" id="btn-live-prepare-dollars">Mint &amp; Wrap Free cUSDCMock ($500)</button>
                 </div>
               </div>
 
@@ -730,16 +774,21 @@
 
             <!-- Advanced Contract Options -->
             <details class="clean-drawer live-mt" id="live-advanced-drawer">
-              <summary>Advanced contract options</summary>
+              <summary>Advanced Contract Options</summary>
               <div class="clean-drawer-body">
                 <div class="field-group">
-                  <label class="field-label" for="custom-vault-address">Attach an existing SilentWillVault address</label>
+                  <label class="field-label">Deploy Your Own Safe Contract</label>
+                  <p class="field-help">Optional: deploy an isolated personal SilentWillVault contract on Chain 97 using your tBNB instead of the shared multi-vault contract.</p>
+                  <button type="button" class="primary-btn live-mt-sm" id="btn-live-deploy">Deploy Your Own Safe Contract (1-Click)</button>
+                </div>
+                <div class="field-group live-mt">
+                  <label class="field-label" for="custom-vault-address">Attach Custom Contract</label>
                   <div class="inline-form">
                     <input
                       type="text"
                       id="custom-vault-address"
                       class="text-input mono-input"
-                      placeholder="0x... (42-character contract address)"
+                      placeholder="0x... (42-character SilentWillVault address)"
                       autocomplete="off"
                       spellcheck="false"
                     />
@@ -791,9 +840,17 @@
             </div>
           </div>
 
+          <p class="nick-privacy-note">
+            Names are saved locally in this browser only and never stored onchain.
+          </p>
+
           <div class="live-slots-grid">
             <div class="live-slot-card" id="live-slot-card-0">
-              <span class="mini-step-num">Person 1 (Primary, receives rounding dust)</span>
+              <div class="live-slot-head">
+                <span class="mini-step-num">Person 1</span>
+                <span class="slot-primary-hint">Primary, receives rounding dust</span>
+              </div>
+              <input type="text" id="live-ben-name-0" class="text-input name-input" placeholder="Name, e.g. Sarah" maxlength="32" autocomplete="off" aria-label="Person 1 local nickname" />
               <input type="text" id="live-ben-0" class="text-input mono-input" placeholder="Your wallet auto-fills here" spellcheck="false" aria-label="Person 1 wallet address" />
               <div class="inline-form">
                 <input type="number" id="live-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Person 1 percentage" />
@@ -801,7 +858,10 @@
               </div>
             </div>
             <div class="live-slot-card" id="live-slot-card-1">
-              <span class="mini-step-num">PERSON 2</span>
+              <div class="live-slot-head">
+                <span class="mini-step-num">Person 2</span>
+              </div>
+              <input type="text" id="live-ben-name-1" class="text-input name-input" placeholder="Name, e.g. Sarah" maxlength="32" autocomplete="off" aria-label="Person 2 local nickname" />
               <input type="text" id="live-ben-1" class="text-input mono-input" value="0x000000000000000000000000000000000000deA1" spellcheck="false" aria-label="Person 2 wallet address" />
               <div class="inline-form">
                 <input type="number" id="live-pct-1" class="text-input tabular live-pct-input" value="30" min="0" max="100" step="0.01" aria-label="Person 2 percentage" />
@@ -809,7 +869,10 @@
               </div>
             </div>
             <div class="live-slot-card" id="live-slot-card-2" hidden>
-              <span class="mini-step-num">PERSON 3</span>
+              <div class="live-slot-head">
+                <span class="mini-step-num">Person 3</span>
+              </div>
+              <input type="text" id="live-ben-name-2" class="text-input name-input" placeholder="Name, e.g. David" maxlength="32" autocomplete="off" aria-label="Person 3 local nickname" />
               <input type="text" id="live-ben-2" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa2" spellcheck="false" aria-label="Person 3 wallet address" />
               <div class="inline-form">
                 <input type="number" id="live-pct-2" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Person 3 percentage" />
@@ -817,7 +880,10 @@
               </div>
             </div>
             <div class="live-slot-card" id="live-slot-card-3" hidden>
-              <span class="mini-step-num">PERSON 4</span>
+              <div class="live-slot-head">
+                <span class="mini-step-num">Person 4</span>
+              </div>
+              <input type="text" id="live-ben-name-3" class="text-input name-input" placeholder="Name, e.g. Maya" maxlength="32" autocomplete="off" aria-label="Person 4 local nickname" />
               <input type="text" id="live-ben-3" class="text-input mono-input" value="0x000000000000000000000000000000000000DEA3" spellcheck="false" aria-label="Person 4 wallet address" />
               <div class="inline-form">
                 <input type="number" id="live-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Person 4 percentage" />
@@ -862,10 +928,22 @@
 
           <!-- Shown when 1-3 guardians -->
           <div id="live-guardians-group" hidden>
+            <p class="nick-privacy-note">
+              Names are saved locally in this browser only and never stored onchain.
+            </p>
             <div class="live-guardians-grid">
-              <input type="text" id="live-g0" class="text-input mono-input" placeholder="Guardian 1 (0x...)" spellcheck="false" />
-              <input type="text" id="live-g1" class="text-input mono-input" placeholder="Guardian 2 (0x...)" spellcheck="false" hidden />
-              <input type="text" id="live-g2" class="text-input mono-input" placeholder="Guardian 3 (0x...)" spellcheck="false" hidden />
+              <div class="live-guardian-card" id="live-g-card-0">
+                <input type="text" id="live-g-name-0" class="text-input name-input" placeholder="Name, e.g. Mom" maxlength="32" autocomplete="off" aria-label="Guardian 1 local nickname" />
+                <input type="text" id="live-g0" class="text-input mono-input" placeholder="Guardian 1 (0x...)" spellcheck="false" aria-label="Guardian 1 wallet address" />
+              </div>
+              <div class="live-guardian-card" id="live-g-card-1" hidden>
+                <input type="text" id="live-g-name-1" class="text-input name-input" placeholder="Name, e.g. Uncle Ben" maxlength="32" autocomplete="off" aria-label="Guardian 2 local nickname" />
+                <input type="text" id="live-g1" class="text-input mono-input" placeholder="Guardian 2 (0x...)" spellcheck="false" aria-label="Guardian 2 wallet address" />
+              </div>
+              <div class="live-guardian-card" id="live-g-card-2" hidden>
+                <input type="text" id="live-g-name-2" class="text-input name-input" placeholder="Name, e.g. Attorney" maxlength="32" autocomplete="off" aria-label="Guardian 3 local nickname" />
+                <input type="text" id="live-g2" class="text-input mono-input" placeholder="Guardian 3 (0x...)" spellcheck="false" aria-label="Guardian 3 wallet address" />
+              </div>
             </div>
             <div class="live-form-row live-mt-sm">
               <div>
@@ -955,6 +1033,15 @@
             </div>
           </div>
 
+          <!-- Active Vault Local Nicknames (Recipients & Guardians, editable inline) -->
+          <div class="live-people-section live-mt-sm" id="live-vault-people-section" hidden>
+            <div class="safety-tools-head">
+              <span class="field-label">Recipients &amp; Guardians (Local Nicknames)</span>
+              <span class="nick-privacy-note is-inline">Saved in this browser only · never stored onchain</span>
+            </div>
+            <div class="live-people-list" id="live-vault-people-list"></div>
+          </div>
+
           <div class="live-manage-actions live-mt">
             <button type="button" class="secondary-btn" id="btn-live-approve-trigger" hidden>Approve Emergency Unlock</button>
             <button type="button" class="primary-btn" id="btn-live-activate" hidden>Unlock Safe Now</button>
@@ -996,30 +1083,43 @@
                 <p class="field-help">Updates all 4 encrypted slots onchain with an identical public footprint. Unused privacy slots stay permanently locked at 0% so funds can never be sent to them.</p>
                 <span class="live-pill tabular" id="live-edit-sum-pill">Total: 100%</span>
               </div>
+              <p class="nick-privacy-note">Names are saved locally in this browser only and never stored onchain.</p>
               <div class="live-slots-grid">
                 <div class="live-split-row" id="live-edit-row-0">
-                  <span class="field-label" id="live-edit-label-0">Person 1</span>
+                  <div class="nick-label-wrap">
+                    <span class="field-label" id="live-edit-label-0">Person 1</span>
+                    <button type="button" class="nick-edit-btn" id="btn-live-edit-nick-0" title="Rename locally" aria-label="Rename Person 1 locally">✎</button>
+                  </div>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Edit person 1 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
                 <div class="live-split-row" id="live-edit-row-1">
-                  <span class="field-label" id="live-edit-label-1">Person 2</span>
+                  <div class="nick-label-wrap">
+                    <span class="field-label" id="live-edit-label-1">Person 2</span>
+                    <button type="button" class="nick-edit-btn" id="btn-live-edit-nick-1" title="Rename locally" aria-label="Rename Person 2 locally">✎</button>
+                  </div>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-1" class="text-input tabular live-pct-input" value="30" min="0" max="100" step="0.01" aria-label="Edit person 2 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
                 <div class="live-split-row" id="live-edit-row-2">
-                  <span class="field-label" id="live-edit-label-2">Person 3</span>
+                  <div class="nick-label-wrap">
+                    <span class="field-label" id="live-edit-label-2">Person 3</span>
+                    <button type="button" class="nick-edit-btn" id="btn-live-edit-nick-2" title="Rename locally" aria-label="Rename Person 3 locally">✎</button>
+                  </div>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-2" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 3 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
                 <div class="live-split-row" id="live-edit-row-3">
-                  <span class="field-label" id="live-edit-label-3">Person 4</span>
+                  <div class="nick-label-wrap">
+                    <span class="field-label" id="live-edit-label-3">Person 4</span>
+                    <button type="button" class="nick-edit-btn" id="btn-live-edit-nick-3" title="Rename locally" aria-label="Rename Person 4 locally">✎</button>
+                  </div>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 4 percentage" />
                     <span class="live-unit">%</span>
@@ -1255,10 +1355,31 @@
           Vault balances and percentage splits remain strictly [ENCRYPTED] before claim so 0% privacy slots are never leaked.
         </p>
         <div class="claim-profile-toolbar">
-          <span class="mono-dim" id="claim-profile-wallet">Not connected</span>
-          <button type="button" class="ghost-btn" id="btn-profile-rescan">Rescan Vaults</button>
+          <div class="claim-profile-meta">
+            <span class="mono-dim" id="claim-profile-wallet">Not connected</span>
+            <span class="mono-dim claim-profile-contract" id="claim-profile-contract">Scanning contract: none attached</span>
+          </div>
+          <button type="button" class="secondary-btn" id="btn-profile-rescan">Scan My Vaults</button>
+        </div>
+        <div class="claim-profile-scan-status" id="claim-profile-scan-status" hidden role="status" aria-live="polite">
+          <span class="scan-spinner" id="claim-profile-spinner" hidden aria-hidden="true"></span>
+          <span class="mono-dim" id="claim-profile-scan-text">Ready to scan</span>
         </div>
         <div class="claim-profile-list" id="claim-profile-list"></div>
+        <div class="claim-profile-alt-box" id="profile-alt-contract-wrap">
+          <label class="field-label" for="profile-alt-contract-input">Check another contract address</label>
+          <div class="inline-form">
+            <input
+              type="text"
+              id="profile-alt-contract-input"
+              class="text-input mono-input"
+              placeholder="0x... (SilentWillVault on Chain 97)"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="secondary-btn" id="btn-profile-attach-contract">Scan</button>
+          </div>
+        </div>
       </aside>
     </div>
 

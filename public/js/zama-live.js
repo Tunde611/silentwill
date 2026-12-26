@@ -727,29 +727,39 @@ export async function scanMyLiveVaults({ vaultAddress, viewerAddress, maxScan = 
     latestBlock?.timestamp !== undefined ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000);
   const totalVaults = Number(BigInt(nextIdRaw) - 1n);
   if (!Number.isFinite(totalVaults) || totalVaults <= 0) {
-    return { totalVaults: 0, chainNow, matches: [] };
+    return { totalVaults: 0, chainNow, matches: [], contractAddress: vaultAddr };
   }
 
-  const startId = Math.max(1, totalVaults - Math.max(1, Number(maxScan || 25)) + 1);
+  const limit = Math.max(1, Number(maxScan || 200));
+  const startId = Math.max(1, totalVaults - limit + 1);
   const ids = [];
   for (let id = totalVaults; id >= startId; id--) ids.push(id);
+
+  const readMetaWithRetry = async (id) => {
+    try {
+      const meta = await publicClient.readContract({
+        address: vaultAddr,
+        abi: artifact.abi,
+        functionName: "getVaultMeta",
+        args: [BigInt(id)],
+      });
+      return { id, meta };
+    } catch {
+      const meta = await publicClient.readContract({
+        address: vaultAddr,
+        abi: artifact.abi,
+        functionName: "getVaultMeta",
+        args: [BigInt(id)],
+      });
+      return { id, meta };
+    }
+  };
 
   const matches = [];
   const batchSize = 6;
   for (let i = 0; i < ids.length; i += batchSize) {
     const chunk = ids.slice(i, i + batchSize);
-    const settled = await Promise.allSettled(
-      chunk.map((id) =>
-        publicClient
-          .readContract({
-            address: vaultAddr,
-            abi: artifact.abi,
-            functionName: "getVaultMeta",
-            args: [BigInt(id)],
-          })
-          .then((meta) => ({ id, meta }))
-      )
-    );
+    const settled = await Promise.allSettled(chunk.map((id) => readMetaWithRetry(id)));
 
     const roleRows = [];
     for (const item of settled) {
@@ -820,6 +830,10 @@ export async function scanMyLiveVaults({ vaultAddress, viewerAddress, maxScan = 
 
       matches.push({
         vaultId: String(id),
+        contractAddress: vaultAddr,
+        grantor: meta[0],
+        beneficiaries: Array.from(meta[15]),
+        guardians: Array.from(meta[16]).slice(0, Number(meta[11])),
         stateCode,
         stateLabel: STATE_NAMES[stateCode] || "Unknown",
         isOwner,
@@ -842,7 +856,7 @@ export async function scanMyLiveVaults({ vaultAddress, viewerAddress, maxScan = 
   }
 
   matches.sort((a, b) => a.priority - b.priority || Number(b.vaultId) - Number(a.vaultId));
-  return { totalVaults, chainNow, matches };
+  return { totalVaults, chainNow, matches, contractAddress: vaultAddr };
 }
 
 export async function decryptLiveVaultState({ walletAddress, vaultAddress, vaultState }) {
@@ -866,17 +880,36 @@ export async function decryptLiveVaultState({ walletAddress, vaultAddress, vault
     });
   }
 
+  const slotClaimed = Boolean(
+    vaultState.viewerIsBeneficiary && vaultState.claimed?.[vaultState.viewerSlot]
+  );
+
   if (vaultState.viewerIsBeneficiary) {
     const slotLabel = `Slot ${vaultState.viewerSlot + 1}`;
     if (vaultState.stateCode === 2) {
       pushIfAllowed(`${slotLabel} Final Share`, vaultState.myShareHandle, "usdc");
     }
-    if (vaultState.claimed[vaultState.viewerSlot]) {
+    if (slotClaimed) {
       pushIfAllowed(`${slotLabel} Claimed Receipt`, vaultState.myReceiptHandle, "usdc");
     }
   }
 
   if (items.length === 0) {
+    if (vaultState.viewerIsBeneficiary && slotClaimed) {
+      return [
+        {
+          label: `Slot ${vaultState.viewerSlot + 1} Claimed Receipt`,
+          handle: ZERO_HANDLE,
+          raw: "0",
+          display: "0.00 cUSDCMock (zero-masked claim)",
+        },
+      ];
+    }
+    if (vaultState.viewerIsBeneficiary && vaultState.stateCode === 2) {
+      throw new Error(
+        "This safe is unlocked! Tap Claim My Private Share first, then Reveal My Private Values."
+      );
+    }
     if (!vaultState.viewerIsGrantor && vaultState.viewerIsBeneficiary && vaultState.stateCode < 2) {
       throw new Error(
         "Your share stays encrypted until this safe unlocks. Nobody can peek at percentages or amounts beforehand."

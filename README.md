@@ -2,10 +2,11 @@
 
 **Confidential Programmable Trusts & Emergency Recovery on BNB Chain, powered by Zama FHEVM & ERC-7984.**
 
-Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain Finance*, \$10,000 in cUSDT, up to 5 winners).
+Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain Finance*).
 
 - **Live Web App (Landing Page -> Launch App):** https://silentwill-824579265340.europe-west2.run.app
 - **Public GitHub Repository:** https://github.com/Tunde611/silentwill
+- **Shared `SilentWillVault` Contract (BSC Testnet, Chain ID 97):** [`0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81`](https://testnet.bscscan.com/address/0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81) (trustless multi-vault contract with zero global admin or owner privileges)
 
 ---
 
@@ -13,9 +14,9 @@ Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain
 
 - **`/`: Landing Page:** Gold crest emblem, plain-English overview, 3-step explainer, 3 preset launch links, honest privacy summary, and **Launch App →** button.
 - **`/app`: Interactive App:**
-  - **Vault Story Mode** (zero-risk pretend demo) with an 8-step blurred single-button spotlight onboarding tour.
-  - **Live BSC Testnet Studio (Chain 97):** Self-hosted `@zama-fhe/sdk` `3.10.0` browser WASM bundle + compiled `SilentWillVault` artifact allowing **1-click MetaMask deployment using your own `tBNB`** (zero private keys shared), `USDCMock` minting, shielding into `cUSDCMock`, `setOperator`, encrypted vault creation (`euint16[4]` splits), encrypted deposits (`euint64`), silent `syncTrust()`, unlock/activate, zero-masked private `claim()`, and real wallet-signed Zama KMS decryption.
-  - **Security & Proof Tab:** Honest privacy boundary matrix, limitations, and live `proof.json` verification status.
+  - **Interactive Sandbox Vault (Story Mode):** Auto-launching **3-step spotlight onboarding guide**, 55/45 desktop split comparing Vault Controls against Public vs. Private Lens side-by-side, **Live 4-Slot Ciphertext Re-Randomization Diff** (proving a routine check-in and a silent `30% -> 0%` cut emit identical `TrustSynced` receipts), **Interactive Scoped Auditor View** modal, **Preview Beneficiary Alert** toggle, 1-click **Check In Now** + `.ics` calendar reminder, and a **Zero-Leak Printable Emergency Claim Kit**.
+  - **Live BSC Testnet Studio (Chain 97):** Self-hosted `@zama-fhe/sdk` `3.10.0` browser WASM bundle auto-attached to our shared Chain 97 `SilentWillVault` contract (`0x63EA...8d81`), 1-click **Mint & Wrap Free cUSDCMock**, 4-stage live FHE progress indicator, local-only browser wallet nicknames (never stored onchain or in Safe Links), and **Zero-Link Claim Profile Auto-Discovery** (connect any beneficiary or guardian wallet on any browser to scan vaults `1..N` via direct view calls and approve, unlock, claim, and decrypt directly inside the Claim Profile drawer).
+  - **Security & Proof Tab:** Honest privacy boundary matrix, **Why BNB Chain?** callout, limitations, and live `proof.json` verification status with bundled fallback.
 
 ---
 
@@ -27,12 +28,13 @@ Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain
 | Hardhat 3 + `@fhevm/solidity` `0.14.9` compile (`solc 0.8.27`, `viaIR: true`) | **Compiled cleanly** (`SilentWillVault.artifact.json`, 25,448 bytecode chars) |
 | Hardhat 3 + `@fhevm/hardhat-plugin-v3` `0.14.2` encrypted tests | **3 / 3 passed** (3 presets, encrypted deposit, branchless sum/uint16 overflow no-op, 2-of-3 guardian quorum, veto epoch reset, zero-masked 0% claim, exact `10_000_003` dust conservation, selective auditor disclosure, negative ACL refusal) |
 | `@zama-fhe/sdk` `3.10.0` browser ESM + self-hosted WASM bundle | **Built cleanly** (`public/vendor/zama-sdk.bundle.mjs` + SHA-256-matched WASM binaries) |
-| Live BSC Testnet `USDCMock` mint verification | **Confirmed `mint(address,uint256)` via `eth_call`** |
+| Shared Chain 97 `SilentWillVault` contract | **Deployed at `0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81`** (zero global admin/owner privileges; per-vault grantor isolation) |
 
 ---
 
-## Official Zama BSC Testnet Contracts (Chain ID 97)
+## BNB Smart Chain Testnet Contracts (Chain ID 97)
 
+- **SilentWillVault (Shared Multi-Vault):** [`0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81`](https://testnet.bscscan.com/address/0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81)
 - **USDCMock (6-decimal ERC-20):** `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`
 - **cUSDCMock (ERC-7984 Confidential):** `0xbD875FBC6048461f703691793049Da082CeF9e78`
 - **Wrappers Registry:** `0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43`
@@ -40,13 +42,14 @@ Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain
 
 ---
 
-## Quick Start (1-Click Browser Deployment, No Coding Needed)
+## Quick Start for Judges (Zero External Token Hunting)
 
 1. Open https://silentwill-824579265340.europe-west2.run.app and click **Launch App**.
-2. Switch to the **BSC Testnet** tab and connect MetaMask or Rabby on **BNB Smart Chain Testnet (Chain ID 97)**.
-3. Click **Deploy SilentWillVault (1-Click)**. MetaMask deploys directly using your own `tBNB` (**never share your private key or send `tBNB` to anyone**).
-4. Run **Mint Free USDCMock → Shield into cUSDCMock → Authorize Vault (`setOperator`) → Encrypt Splits & Create Vault → Encrypt & Deposit**.
-5. Wait 60 seconds (in Quick Solo Test mode) or use guardian approval, click **Activate Vault → Claim My Private Share → Sign Permit & Decrypt My Values**.
+2. Explore **Vault Story** immediately (no wallet needed): click **Quietly cut Slot 2 (30% -> 0%)**, compare the **4-Slot Ciphertext Handles** diff against **Check In Now**, and toggle **Preview Beneficiary Alert**.
+3. Switch to the **BSC Testnet** tab and connect MetaMask or Rabby on **BNB Smart Chain Testnet (Chain ID 97)**.
+4. Grab free `tBNB` gas via the **Need tBNB? Faucet** link (the only external faucet needed), then tap **Mint & Wrap Free cUSDCMock (\$500)** inside Step 1 to auto-mint, shield, and authorize the pre-attached shared contract (`0x63EA...8d81`).
+5. Create & lock a vault in Step 2 (optional local-only names stay in your browser only).
+6. Connect a beneficiary or guardian wallet on any browser: **Claim Profile** automatically scans vaults `1..N`, alerts them, and lets them approve, unlock, claim, and reveal only their own private payout directly from the drawer.
 
 ### Local Development
 

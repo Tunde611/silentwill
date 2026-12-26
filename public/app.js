@@ -85,11 +85,126 @@ let claimProfileTimer = null;
 let activeClaimKitPayload = null;
 const glideTimers = new WeakMap();
 
-// Strictly in-memory live BSC Testnet session state (never written to URL, cookies, or localStorage)
+const ACTIVE_CONTRACT_STORAGE_KEY = "silentwill_active_contract_v1";
+
+function getCanonicalSharedContract() {
+  const fromProof = String(proofData?.bscTestnet?.vaultAddress || "").trim();
+  if (isValidLiveAddress(fromProof)) return fromProof;
+  const fromFallback = String(SHARED_DEMO_VAULT_CONTRACT || DEFAULT_VAULT_CONTRACT || "").trim();
+  return isValidLiveAddress(fromFallback) ? fromFallback : "";
+}
+
+function getSavedContractAddress() {
+  try {
+    const saved = String(localStorage.getItem(ACTIVE_CONTRACT_STORAGE_KEY) || "").trim();
+    return isValidLiveAddress(saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
+function saveContractAddress(addr) {
+  try {
+    if (isValidLiveAddress(addr)) {
+      localStorage.setItem(ACTIVE_CONTRACT_STORAGE_KEY, addr.trim());
+    } else {
+      localStorage.removeItem(ACTIVE_CONTRACT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions in private browsing
+  }
+}
+
+// Local-Only Wallet Nickname Address Book (NEVER written to contract, calldata, or Safe Link URLs)
+const WALLET_NICKNAMES_KEY = "silentwill_wallet_nicknames_v1";
+const STORY_NICKNAMES_KEY = "silentwill_story_nicknames_v1";
+
+function readStorageJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStorageJson(key, obj) {
+  try {
+    localStorage.setItem(key, JSON.stringify(obj));
+  } catch {
+    // Ignore storage restrictions in private browsing
+  }
+}
+
+function sanitizeNickname(raw) {
+  return String(raw || "")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 32);
+}
+
+function getWalletNickname(addr) {
+  const s = String(addr || "").trim().toLowerCase();
+  if (!/^0x[a-f0-9]{40}$/.test(s)) return "";
+  const map = readStorageJson(WALLET_NICKNAMES_KEY);
+  return sanitizeNickname(map[s] || "");
+}
+
+function setWalletNickname(addr, name) {
+  const s = String(addr || "").trim().toLowerCase();
+  if (!/^0x[a-f0-9]{40}$/.test(s)) return;
+  const map = readStorageJson(WALLET_NICKNAMES_KEY);
+  const clean = sanitizeNickname(name);
+  if (clean) {
+    map[s] = clean;
+  } else {
+    delete map[s];
+  }
+  writeStorageJson(WALLET_NICKNAMES_KEY, map);
+}
+
+function formatWalletLabel(addr, fallbackLabel) {
+  const nick = getWalletNickname(addr);
+  const displayName = nick || fallbackLabel;
+  return isValidLiveAddress(addr) ? `${displayName} (${shortHex(addr, 6, 4)})` : displayName;
+}
+
+function getStorySlotLabel(slotIdx) {
+  const p = preset();
+  const fallback = p.slots[slotIdx]?.label || `Person ${slotIdx + 1}`;
+  const map = readStorageJson(STORY_NICKNAMES_KEY);
+  const custom = sanitizeNickname(map[`${state.presetId}:${slotIdx}`] || "");
+  return custom || fallback;
+}
+
+function setStorySlotNickname(slotIdx, name) {
+  const map = readStorageJson(STORY_NICKNAMES_KEY);
+  const key = `${state.presetId}:${slotIdx}`;
+  const clean = sanitizeNickname(name);
+  if (clean) {
+    map[key] = clean;
+  } else {
+    delete map[key];
+  }
+  writeStorageJson(STORY_NICKNAMES_KEY, map);
+}
+
+function decorateDecryptLabel(label, meta) {
+  const match = /^Slot (\d+)\s+(.+)$/.exec(String(label || ""));
+  if (!match || !meta?.beneficiaries) return String(label || "");
+  const slotIdx = Number(match[1]) - 1;
+  const addr = meta.beneficiaries[slotIdx] || "";
+  const nick = getWalletNickname(addr);
+  if (!nick) return String(label || "");
+  return `${nick} · Slot ${slotIdx + 1} ${match[2]}`;
+}
+
+// Strictly in-memory live BSC Testnet wallet state (wallet addresses are NEVER written to URL, cookies, or localStorage)
 const liveState = {
   account: "",
   chainId: 0,
-  vaultAddress: DEFAULT_VAULT_CONTRACT || "",
+  vaultAddress: getSavedContractAddress() || DEFAULT_VAULT_CONTRACT || "",
   vaultId: "1",
   loadedVaultKey: "",
   vaultMeta: null,
@@ -108,6 +223,11 @@ const liveState = {
   showCreatorInClaimMode: false,
   inboxMatches: [],
   notifiedKeys: new Set(),
+  scanningInbox: false,
+  lastScanAt: 0,
+  lastScanTotalVaults: 0,
+  lastScanContract: "",
+  profileDecryptedByKey: new Map(),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -126,13 +246,20 @@ function pushLog(event, detail) {
   if (state.logs.length > 14) state.logs.pop();
 }
 
-// Toast system (hover pauses timer, length scales duration, dedupes repeats, error persists)
+// Toast system: auto-dismisses EVERY toast after 4.5s (pauses on hover/focus), dedupes identical active messages
 function showToast(message, { isError = false } = {}) {
   const region = $("toast-region");
-  const existing = recentToasts.get(message);
+  if (!region) return;
+  const rawMsg = String(message || "").trim();
+  if (!rawMsg) return;
+  const displayMsg = isError && !rawMsg.startsWith("⚠") ? `⚠ ${rawMsg}` : rawMsg;
+  const dedupeKey = `${isError ? "err" : "ok"}:${rawMsg}`;
+
+  const existing = recentToasts.get(dedupeKey);
   if (existing && existing.el.isConnected) {
     existing.count += 1;
-    existing.msgEl.textContent = `${message} (${existing.count})`;
+    existing.msgEl.textContent = `${displayMsg} (${existing.count})`;
+    existing.resetTimer();
     return;
   }
 
@@ -140,7 +267,6 @@ function showToast(message, { isError = false } = {}) {
   el.className = `toast${isError ? " is-error" : ""}`;
   el.setAttribute("role", isError ? "alert" : "status");
 
-  const displayMsg = isError && !String(message).startsWith("⚠") ? `⚠ ${message}` : String(message);
   const msgEl = document.createElement("span");
   msgEl.textContent = displayMsg;
 
@@ -153,27 +279,37 @@ function showToast(message, { isError = false } = {}) {
   el.append(msgEl, closeBtn);
   region.appendChild(el);
 
+  const AUTO_DISMISS_MS = 4500;
   let timerId = null;
-  const duration = Math.min(6000, Math.max(2600, message.length * 55));
 
   const dismiss = () => {
-    if (timerId) clearTimeout(timerId);
-    recentToasts.delete(message);
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    recentToasts.delete(dedupeKey);
     el.remove();
   };
 
+  const pauseTimer = () => {
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
   const schedule = () => {
-    if (isError) return;
-    timerId = setTimeout(dismiss, duration);
+    pauseTimer();
+    timerId = setTimeout(dismiss, AUTO_DISMISS_MS);
   };
 
   closeBtn.addEventListener("click", dismiss);
-  el.addEventListener("mouseenter", () => timerId && clearTimeout(timerId));
+  el.addEventListener("mouseenter", pauseTimer);
   el.addEventListener("mouseleave", schedule);
-  el.addEventListener("focusin", () => timerId && clearTimeout(timerId));
+  el.addEventListener("focusin", pauseTimer);
   el.addEventListener("focusout", schedule);
 
-  recentToasts.set(message, { el, msgEl, count: 1 });
+  recentToasts.set(dedupeKey, { el, msgEl, count: 1, resetTimer: schedule });
   schedule();
 }
 
@@ -624,22 +760,36 @@ function renderAllocationUI() {
 
     const head = document.createElement("div");
     head.className = "slot-slider-head";
-    const nameLabel = document.createElement("label");
-    nameLabel.className = "slot-name-wrap";
-    nameLabel.htmlFor = `slot-range-${i}`;
+    const nameWrap = document.createElement("div");
+    nameWrap.className = "slot-name-wrap";
     const swatch = document.createElement("span");
     swatch.className = "slot-swatch";
     swatch.style.background = SLOT_COLORS[i];
     swatch.setAttribute("aria-hidden", "true");
-    const slotTitle = document.createElement("span");
-    slotTitle.textContent = slot.label;
-    nameLabel.append(swatch, slotTitle);
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "story-slot-name-input";
+    nameInput.value = getStorySlotLabel(i);
+    nameInput.placeholder = slot.label;
+    nameInput.maxLength = 32;
+    nameInput.setAttribute("aria-label", `Slot ${i + 1} local nickname`);
+    nameInput.title = "Rename locally (saved in this browser only, never shown on Public Blockchain View)";
+    nameInput.addEventListener("input", () => {
+      setStorySlotNickname(i, nameInput.value);
+      renderRoleStrip({ instantPill: true });
+      renderLensPanels();
+      renderEnvelopes();
+    });
+    nameInput.addEventListener("blur", () => {
+      nameInput.value = getStorySlotLabel(i);
+    });
+    nameWrap.append(swatch, nameInput);
 
     const pctSpan = document.createElement("span");
     pctSpan.className = "slot-pct tabular";
     pctSpan.id = `slot-pct-${i}`;
     pctSpan.textContent = `${pct}%${estText}`;
-    head.append(nameLabel, pctSpan);
+    head.append(nameWrap, pctSpan);
 
     const stage = document.createElement("div");
     stage.className = "range-stage";
@@ -907,7 +1057,7 @@ function renderRoleStrip({ instantPill = false } = {}) {
   let activeBtn = null;
   strip.querySelectorAll(".role-pill").forEach((btn, idx) => {
     const r = ROLES[idx];
-    const label = r.id.startsWith("slot") ? p.slots[Number(r.id.slice(4))].label.split(" ")[0] : r.label;
+    const label = r.id.startsWith("slot") ? getStorySlotLabel(Number(r.id.slice(4))).split(" ")[0] : r.label;
     const isActive = state.activeRole === r.id;
     btn.textContent = label;
     btn.classList.toggle("is-active", isActive);
@@ -970,9 +1120,7 @@ function renderCiphertextDiff({ animate = false } = {}) {
 }
 
 function renderLensPanels({ decryptAnim = false, diffPulse = false } = {}) {
-  const p = preset();
-
-  // Public BscScan observer panel
+  // Public BscScan observer panel (strictly anonymous: never shows local custom nicknames)
   const pubBtn = $("pub-principal-handle");
   pubBtn.textContent = shortHex(state.principalHandle, 8, 6);
   pubBtn.dataset.copy = state.principalHandle;
@@ -1021,7 +1169,7 @@ function renderLensPanels({ decryptAnim = false, diffPulse = false } = {}) {
     valueText = state.vaultState === "Cancelled" ? "$0.00 (Refunded)" : formatMicroUSDC(state.amountMicro);
     dNote.textContent = "Only you can see all 4 percentages and make quiet edits anytime.";
     state.weightsBps.forEach((w, i) => {
-      appendKvRow(p.slots[i].label, `${(w / 100).toFixed(2)}%`, "kv-val tabular");
+      appendKvRow(getStorySlotLabel(i), `${(w / 100).toFixed(2)}%`, "kv-val tabular");
     });
   } else if (state.activeRole === "auditor") {
     eyebrow.textContent = "One-Receipt Proof";
@@ -1033,16 +1181,15 @@ function renderLensPanels({ decryptAnim = false, diffPulse = false } = {}) {
       dNote.textContent = "Open an envelope first, tap that person's name above, then tap \"Share Only My Receipt With Auditor\".";
     } else {
       const s = state.auditorSharedSlot;
-      dLabel.textContent = `Receipt Shared · ${p.slots[s].label}`;
+      dLabel.textContent = `Receipt Shared · ${getStorySlotLabel(s)}`;
       valueText = formatMicroUSDC(state.finalSharesMicro[s]);
       dNote.textContent = "The lawyer sees ONLY this single payout receipt. Everyone else's payout stays locked.";
       appendKvRow("Other 3 People", "HIDDEN (Blocked)", "kv-val mono-dim");
     }
   } else {
     const slotIdx = Number(state.activeRole.slice(4));
-    const slotInfo = p.slots[slotIdx];
     eyebrow.textContent = `Private View · Slot ${slotIdx + 1}`;
-    title.textContent = slotInfo.label;
+    title.textContent = getStorySlotLabel(slotIdx);
     if (state.vaultState !== "Activated") {
       dLabel.textContent = "Before Emergency Unlock";
       valueText = "LOCKED · Waits until safe unlocks";
@@ -1117,7 +1264,7 @@ function renderEnvelopes(justOpenedIdx = -1) {
     top.className = "envelope-top";
     const envName = document.createElement("span");
     envName.className = "envelope-name";
-    envName.textContent = slot.label;
+    envName.textContent = getStorySlotLabel(i);
     const waxSeal = document.createElement("span");
     waxSeal.className = "wax-seal";
     waxSeal.textContent = claimed ? "OPENED" : state.vaultState === "Activated" ? "SEALED" : "LOCKED";
@@ -2151,6 +2298,9 @@ function syncHeaderWalletUI() {
 function syncSetupCardUI() {
   const hasWallet = Boolean(liveState.account);
   const hasContract = isValidLiveAddress(liveState.vaultAddress);
+  const sharedAddr = getCanonicalSharedContract();
+  const isUsingShared =
+    hasContract && sharedAddr && liveState.vaultAddress.toLowerCase() === sharedAddr.toLowerCase();
   const bal = liveState.lastBalances;
   const hasCUsdc = Boolean(bal && !/^0x0+$/.test(bal.cUsdcHandle));
   const isOp = Boolean(bal && bal.isOperator);
@@ -2158,12 +2308,28 @@ function syncSetupCardUI() {
 
   const contractTag = $("live-contract-tag");
   const contractSummary = $("live-contract-summary");
+  const useSharedBtn = $("btn-live-use-shared");
   if (contractTag && contractSummary) {
-    contractTag.textContent = hasContract ? "Ready" : "Not deployed";
-    contractTag.classList.toggle("is-ready", hasContract);
-    contractSummary.textContent = hasContract
-      ? `Active contract: ${shortHex(liveState.vaultAddress, 8, 6)}`
-      : "Deploy your own private SilentWillVault contract with 1 click using your tBNB, or attach the shared Chain 97 demo contract.";
+    if (isUsingShared) {
+      contractTag.textContent = "Shared Default";
+      contractTag.classList.add("is-ready");
+      contractSummary.textContent = `Auto-attached shared contract: ${shortHex(liveState.vaultAddress, 8, 6)}. All beneficiaries auto-discover vaults on any browser.`;
+    } else if (hasContract) {
+      contractTag.textContent = "Attached";
+      contractTag.classList.add("is-ready");
+      contractSummary.textContent = `Active contract: ${shortHex(liveState.vaultAddress, 8, 6)} (saved for this browser).`;
+    } else {
+      contractTag.textContent = "Not attached";
+      contractTag.classList.remove("is-ready");
+      contractSummary.textContent =
+        "Attach the shared Chain 97 contract or open Advanced Contract Options below to deploy your own SilentWillVault.";
+    }
+  }
+  if (useSharedBtn) {
+    useSharedBtn.hidden = Boolean(isUsingShared);
+    useSharedBtn.textContent = sharedAddr
+      ? "Use Shared Demo Vault Contract"
+      : "Deploy or Attach Contract";
   }
 
   const opPill = $("live-operator-pill");
@@ -2172,7 +2338,7 @@ function syncSetupCardUI() {
       opPill.textContent = "Ready";
       opPill.classList.add("is-ready");
     } else if (hasCUsdc && !hasContract) {
-      opPill.textContent = "Deploy contract";
+      opPill.textContent = "Attach contract";
       opPill.classList.remove("is-ready");
     } else {
       opPill.textContent = "Needs setup";
@@ -2348,15 +2514,32 @@ function formatDurationShort(totalSeconds) {
   return `${h}h ${m}m`;
 }
 
+let profileActionBusy = false;
+
+function formatRelativeScanTime(tsMs) {
+  if (!tsMs) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+  if (diffSec < 10) return "just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  return new Date(tsMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function getLiveProfileMatches() {
+  return (liveState.inboxMatches || []).filter((m) => m.isBeneficiary || m.isGuardian || m.isOwner);
+}
+
+function getLiveAlertMatches() {
   return (liveState.inboxMatches || []).filter((m) => m.isBeneficiary || m.isGuardian);
 }
 
 function roleLabelForMatch(m) {
-  if (m.isBeneficiary && m.isGuardian) return "Beneficiary & Guardian";
-  if (m.isBeneficiary) return "Beneficiary";
-  if (m.isGuardian) return "Guardian";
-  return "Observer";
+  const roles = [];
+  if (m.isBeneficiary) roles.push("Beneficiary");
+  if (m.isGuardian) roles.push("Guardian");
+  if (m.isOwner) roles.push("Owner");
+  return roles.length ? roles.join(" & ") : "Observer";
 }
 
 function statusLabelForMatch(m) {
@@ -2374,21 +2557,31 @@ function updateClaimAlertBanner() {
   const previewBtn = $("btn-preview-beneficiary-alert");
 
   if (previewBtn) {
-    previewBtn.classList.toggle("is-active", storyPreviewAlert);
-    previewBtn.setAttribute("aria-pressed", String(storyPreviewAlert));
-    previewBtn.textContent = storyPreviewAlert
-      ? "Hide Beneficiary Alert Preview"
-      : "Preview Beneficiary Alert";
+    previewBtn.classList.toggle("is-active", storyPreviewAlert && !liveState.account);
+    previewBtn.setAttribute("aria-pressed", String(Boolean(storyPreviewAlert && !liveState.account)));
+    previewBtn.textContent =
+      storyPreviewAlert && !liveState.account
+        ? "Hide Beneficiary Alert Preview"
+        : "Preview Beneficiary Alert";
   }
 
-  const liveMatches = getLiveProfileMatches();
-  if (liveMatches.length > 0) {
-    if (dotEl) dotEl.hidden = false;
+  // Strictly never mix simulated preview banners with a connected live Chain 97 wallet
+  if (liveState.account) {
+    const alertMatches = getLiveAlertMatches();
+    const allLive = getLiveProfileMatches();
+    if (dotEl) dotEl.hidden = alertMatches.length === 0;
     if (banner && textEl) {
-      const top = liveMatches[0];
-      const extra = liveMatches.length > 1 ? ` (+${liveMatches.length - 1} more)` : "";
-      textEl.textContent = `You are listed in Vault #${top.vaultId} (Role: ${roleLabelForMatch(top)})${extra}`;
-      banner.hidden = alertBannerDismissed;
+      if (alertMatches.length > 0) {
+        const top = alertMatches[0];
+        const extra = alertMatches.length > 1 ? ` (+${alertMatches.length - 1} more)` : "";
+        textEl.textContent = `You are listed in Vault #${top.vaultId} (Role: ${roleLabelForMatch(top)})${extra}`;
+        banner.hidden = alertBannerDismissed;
+      } else {
+        banner.hidden = true;
+      }
+    }
+    if (dotEl && alertMatches.length === 0 && allLive.length > 0) {
+      dotEl.hidden = true;
     }
     return;
   }
@@ -2426,147 +2619,337 @@ function createProfileKvRow(label, value, { locked = false } = {}) {
   return row;
 }
 
+function updateClaimProfileScanBanner() {
+  const statusEl = $("claim-profile-scan-status");
+  const spinnerEl = $("claim-profile-spinner");
+  const textEl = $("claim-profile-scan-text");
+  const contractEl = $("claim-profile-contract");
+  const hasContract = isValidLiveAddress(liveState.vaultAddress);
+
+  if (contractEl) {
+    if (hasContract) {
+      contractEl.textContent = `Scanning contract: ${shortHex(liveState.vaultAddress, 8, 6)}`;
+    } else if (!liveState.account && storyPreviewAlert) {
+      contractEl.textContent = "Mode: Story Mode Sandbox Preview (no live wallet)";
+    } else {
+      contractEl.textContent = "Scanning contract: none attached";
+    }
+  }
+
+  if (!statusEl || !spinnerEl || !textEl) return;
+  if (liveState.scanningInbox) {
+    statusEl.hidden = false;
+    spinnerEl.hidden = false;
+    textEl.textContent = hasContract
+      ? `Scanning vaults 1..N on ${shortHex(liveState.vaultAddress, 6, 4)}...`
+      : "Scanning Chain 97 vaults...";
+    return;
+  }
+
+  if (liveState.account && liveState.lastScanAt && isValidLiveAddress(liveState.lastScanContract)) {
+    statusEl.hidden = false;
+    spinnerEl.hidden = true;
+    const total = liveState.lastScanTotalVaults || 0;
+    const vaultWord = total === 1 ? "vault" : "vaults";
+    textEl.textContent = `Last scanned ${formatRelativeScanTime(liveState.lastScanAt)} · Contract ${shortHex(liveState.lastScanContract, 6, 4)} (${total} ${vaultWord})`;
+    return;
+  }
+
+  statusEl.hidden = true;
+}
+
 function renderClaimProfile() {
   const list = $("claim-profile-list");
   const walletEl = $("claim-profile-wallet");
   const rescanBtn = $("btn-profile-rescan");
+  const altBox = $("profile-alt-contract-wrap");
   if (!list) return;
   list.replaceChildren();
+  updateClaimProfileScanBanner();
 
+  const hasWallet = Boolean(liveState.account);
+  const hasContract = isValidLiveAddress(liveState.vaultAddress);
   const liveMatches = getLiveProfileMatches();
-  if (liveState.account) {
+
+  if (hasWallet) {
     if (walletEl) walletEl.textContent = `Wallet: ${shortHex(liveState.account, 6, 4)} (Chain ${liveState.chainId || "?"})`;
-    if (rescanBtn) rescanBtn.hidden = false;
+    if (rescanBtn) {
+      rescanBtn.hidden = false;
+      rescanBtn.disabled = liveState.scanningInbox;
+      rescanBtn.textContent = liveState.scanningInbox ? "Scanning..." : "Scan My Vaults";
+    }
+    if (altBox) altBox.hidden = false;
   } else if (storyPreviewAlert) {
     if (walletEl) walletEl.textContent = "Sandbox Preview · Beneficiary & Guardian View";
     if (rescanBtn) rescanBtn.hidden = true;
+    if (altBox) altBox.hidden = true;
   } else {
     if (walletEl) walletEl.textContent = "Not connected";
     if (rescanBtn) rescanBtn.hidden = true;
+    if (altBox) altBox.hidden = false;
   }
 
-  if (liveMatches.length > 0) {
-    const nowSec = Math.floor(Date.now() / 1000);
-    liveMatches.forEach((m) => {
-      const card = document.createElement("article");
-      card.className = "profile-vault-card";
+  // LIVE WALLET MODE: strictly live onchain results only, NEVER fall back to simulated "(Preview)" vaults!
+  if (hasWallet) {
+    if (liveState.chainId !== BSC_TESTNET.chainIdDec) {
+      const empty = document.createElement("div");
+      empty.className = "profile-empty";
+      const msg = document.createElement("p");
+      msg.className = "field-help";
+      msg.textContent = "Switch your wallet to BNB Smart Chain Testnet (Chain ID 97) to scan live vaults.";
+      const swBtn = document.createElement("button");
+      swBtn.type = "button";
+      swBtn.className = "primary-btn";
+      swBtn.textContent = "Switch to BNB Testnet";
+      swBtn.addEventListener("click", () => {
+        $("btn-switch-bsc")?.click();
+      });
+      empty.append(msg, swBtn);
+      list.appendChild(empty);
+      return;
+    }
 
-      const head = document.createElement("div");
-      head.className = "profile-vault-head";
-      const title = document.createElement("strong");
-      title.textContent = `Vault #${m.vaultId}`;
-      const badges = document.createElement("div");
-      badges.className = "profile-badges";
-      const rolePill = document.createElement("span");
-      rolePill.className = "live-pill is-ready";
-      rolePill.textContent = roleLabelForMatch(m);
-      const statusText = statusLabelForMatch(m);
-      const statusPill = document.createElement("span");
-      statusPill.className = `live-pill${statusText === "Unlocked" || statusText === "Claimed" ? " is-ok" : statusText === "Safety Timer Running" ? " is-warn" : ""}`;
-      statusPill.textContent = statusText;
-      badges.append(rolePill, statusPill);
-      head.append(title, badges);
+    if (liveMatches.length > 0) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      liveMatches.forEach((m) => {
+        const card = document.createElement("article");
+        card.className = "profile-vault-card";
+        const cardKey = `${(m.contractAddress || liveState.vaultAddress).toLowerCase()}:${m.vaultId}`;
 
-      const kv = document.createElement("div");
-      kv.className = "kv-list";
-      kv.append(
-        createProfileKvRow("Vault Balance", "[ENCRYPTED]", { locked: true }),
-        createProfileKvRow("Percentage Split", m.claimed ? "Claimed (decrypt privately)" : "[ENCRYPTED]", {
-          locked: !m.claimed,
-        })
-      );
+        const head = document.createElement("div");
+        head.className = "profile-vault-head";
+        const title = document.createElement("strong");
+        title.textContent = `Vault #${m.vaultId}`;
+        const badges = document.createElement("div");
+        badges.className = "profile-badges";
+        const rolePill = document.createElement("span");
+        rolePill.className = "live-pill is-ready";
+        rolePill.textContent = roleLabelForMatch(m);
+        const statusText = statusLabelForMatch(m);
+        const statusPill = document.createElement("span");
+        statusPill.className = `live-pill${statusText === "Unlocked" || statusText === "Claimed" ? " is-ok" : statusText === "Safety Timer Running" ? " is-warn" : ""}`;
+        statusPill.textContent = statusText;
+        badges.append(rolePill, statusPill);
+        head.append(title, badges);
 
-      const clockOffset = Number.isFinite(m.chainNow) && Number.isFinite(m.scannedAtSec)
-        ? m.chainNow - m.scannedAtSec
-        : 0;
-      const chainNow = nowSec + clockOffset;
-
-      let countdownText = "";
-      let liveUnlockReady = Boolean(m.unlockReady);
-      if (m.stateCode === 1) {
-        const left = Math.max(0, (m.triggerInitiatedAt || 0) + (m.vetoWindow || 0) - chainNow);
-        liveUnlockReady = left === 0;
-        countdownText = left > 0 ? `Veto window ends in ${formatDurationShort(left)}` : "Veto window finished: ready to unlock";
-      } else if (m.stateCode === 0 && (m.unlockTime || 0) > 0) {
-        const left = Math.max(0, (m.unlockTime || 0) - chainNow);
-        liveUnlockReady = left === 0;
-        countdownText = left > 0 ? `Scheduled unlock in ${formatDurationShort(left)}` : "Unlock timer reached: ready to unlock";
-      } else if (m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
-        countdownText = `Guardian approvals: ${m.triggerApprovals || 0}/${m.guardianThreshold}`;
-      }
-      if (countdownText) {
-        kv.append(createProfileKvRow("Unlock / Veto Timer", countdownText));
-      }
-
-      const actions = document.createElement("div");
-      actions.className = "profile-vault-actions";
-
-      const openVaultAndRun = async (btnIdToClick = "") => {
-        closeClaimProfile();
-        switchLane("testnet");
-        if ($("live-vault-id")) $("live-vault-id").value = m.vaultId;
-        await liveActions?.refreshLiveVaultMeta(m.vaultId);
-        $("live-step-manage")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        if (btnIdToClick) {
-          const btn = $(btnIdToClick);
-          if (btn && !btn.hidden && !btn.disabled) btn.click();
+        const kv = document.createElement("div");
+        kv.className = "kv-list";
+        if (m.isBeneficiary && Number.isInteger(m.slotIndex) && m.slotIndex >= 0) {
+          const benAddr = m.beneficiaries?.[m.slotIndex] || liveState.account;
+          const nick = getWalletNickname(benAddr);
+          kv.append(
+            createProfileKvRow(
+              "Your Slot",
+              nick ? `${nick} (Slot ${m.slotIndex + 1})` : `Person ${m.slotIndex + 1} (Slot ${m.slotIndex + 1})`
+            )
+          );
         }
-      };
+        if (m.isOwner && Array.isArray(m.beneficiaries)) {
+          const namedSlots = m.beneficiaries
+            .map((addr, idx) => {
+              const nick = getWalletNickname(addr);
+              return nick ? `${nick} (Slot ${idx + 1})` : "";
+            })
+            .filter(Boolean);
+          if (namedSlots.length > 0) {
+            kv.append(createProfileKvRow("Saved Local Names", namedSlots.join(", ")));
+          }
+        }
+        kv.append(
+          createProfileKvRow("Vault Balance", "[ENCRYPTED]", { locked: true }),
+          createProfileKvRow(
+            "Percentage Split",
+            m.claimed ? "Claimed (decrypt below)" : "[ENCRYPTED]",
+            { locked: !m.claimed }
+          )
+        );
 
-      if (m.isGuardian && m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "secondary-btn";
-        btn.textContent = "Approve Emergency Unlock";
-        btn.addEventListener("click", () => openVaultAndRun("btn-live-approve-trigger"));
-        actions.appendChild(btn);
-      }
+        const clockOffset =
+          Number.isFinite(m.chainNow) && Number.isFinite(m.scannedAtSec)
+            ? m.chainNow - m.scannedAtSec
+            : 0;
+        const chainNow = nowSec + clockOffset;
 
-      if (liveUnlockReady && (m.stateCode === 0 || m.stateCode === 1)) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "primary-btn";
-        btn.textContent = "Unlock Safe Now";
-        btn.addEventListener("click", () => openVaultAndRun("btn-live-activate"));
-        actions.appendChild(btn);
-      }
+        let countdownText = "";
+        let liveUnlockReady = Boolean(m.unlockReady);
+        if (m.stateCode === 1) {
+          const left = Math.max(0, (m.triggerInitiatedAt || 0) + (m.vetoWindow || 0) - chainNow);
+          liveUnlockReady = left === 0;
+          countdownText =
+            left > 0 ? `Veto window ends in ${formatDurationShort(left)}` : "Veto window finished: ready to unlock";
+        } else if (m.stateCode === 0 && (m.unlockTime || 0) > 0) {
+          const left = Math.max(0, (m.unlockTime || 0) - chainNow);
+          liveUnlockReady = left === 0;
+          countdownText =
+            left > 0 ? `Scheduled unlock in ${formatDurationShort(left)}` : "Unlock timer reached: ready to unlock";
+        } else if (m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
+          countdownText = `Guardian approvals: ${m.triggerApprovals || 0}/${m.guardianThreshold}`;
+        }
+        if (countdownText) {
+          kv.append(createProfileKvRow("Unlock / Veto Timer", countdownText));
+        }
 
-      if (m.isBeneficiary && m.stateCode === 2 && !m.claimed) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "primary-btn";
-        btn.textContent = "Claim My Private Share";
-        btn.addEventListener("click", () => openVaultAndRun("btn-live-claim"));
-        actions.appendChild(btn);
-      }
+        const cachedDecrypted = liveState.profileDecryptedByKey.get(cardKey);
+        let decryptedBox = null;
+        if (cachedDecrypted && cachedDecrypted.length > 0) {
+          decryptedBox = document.createElement("div");
+          decryptedBox.className = "profile-decrypted-box";
+          cachedDecrypted.forEach((item) => {
+            decryptedBox.appendChild(createProfileKvRow(decorateDecryptLabel(item.label, m), item.display));
+          });
+        }
 
-      if (m.isBeneficiary) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ghost-btn";
-        btn.textContent = "Reveal My Private Values";
-        btn.addEventListener("click", () => openVaultAndRun("btn-live-decrypt-vault"));
-        actions.appendChild(btn);
-      }
+        const actions = document.createElement("div");
+        actions.className = "profile-vault-actions";
+        const targetVaultAddr = m.contractAddress || liveState.vaultAddress;
 
-      if (actions.childElementCount === 0) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ghost-btn";
-        btn.textContent = "Open Vault";
-        btn.addEventListener("click", () => openVaultAndRun(""));
-        actions.appendChild(btn);
-      }
+        const runInlineAction = async (btn, busyLabel, fn) => {
+          profileActionBusy = true;
+          const prevLabel = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = busyLabel;
+          try {
+            await fn();
+          } catch (err) {
+            showToast(friendlyWalletError(err), { isError: true });
+          } finally {
+            profileActionBusy = false;
+            btn.disabled = false;
+            btn.textContent = prevLabel;
+            if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+              renderClaimProfile();
+            }
+          }
+        };
 
-      card.append(head, kv, actions);
-      list.appendChild(card);
-    });
+        // Active (Locked): Guardian approve emergency unlock
+        if (m.isGuardian && m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "secondary-btn";
+          btn.textContent = "Approve Emergency Unlock";
+          btn.addEventListener("click", () =>
+            runInlineAction(btn, "Approving...", async () => {
+              const res = await approveLiveTrigger({
+                walletAddress: liveState.account,
+                vaultAddress: targetVaultAddr,
+                vaultId: m.vaultId,
+              });
+              liveActions?.pushLiveProof?.(`approveTrigger #${m.vaultId}`, res.txHash, "Guardian quorum vote");
+              showToast(`Guardian approval recorded on Vault #${m.vaultId}`);
+              await refreshMyVaultInbox({ silent: true });
+            })
+          );
+          actions.appendChild(btn);
+        }
+
+        // Ready to Unlock (timer or veto window finished)
+        if (liveUnlockReady && (m.stateCode === 0 || m.stateCode === 1)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "primary-btn";
+          btn.textContent = "Unlock Safe Now";
+          btn.addEventListener("click", () =>
+            runInlineAction(btn, "Unlocking...", async () => {
+              const res = await activateLiveVault({
+                walletAddress: liveState.account,
+                vaultAddress: targetVaultAddr,
+                vaultId: m.vaultId,
+              });
+              liveActions?.pushLiveProof?.(`activateVault #${m.vaultId}`, res.txHash, "Homomorphic shares finalized");
+              showToast(`Vault #${m.vaultId} unlocked! Claims are ready.`);
+              await refreshMyVaultInbox({ silent: true });
+            })
+          );
+          actions.appendChild(btn);
+        }
+
+        // Unlocked: direct prominent Claim My Private Share button right on the card
+        if (m.isBeneficiary && m.stateCode === 2 && !m.claimed) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "primary-btn";
+          btn.textContent = "Claim My Private Share";
+          btn.addEventListener("click", () =>
+            runInlineAction(btn, "Claiming...", async () => {
+              const res = await claimLiveShare({
+                walletAddress: liveState.account,
+                vaultAddress: targetVaultAddr,
+                vaultId: m.vaultId,
+              });
+              liveState.profileDecryptedByKey.delete(cardKey);
+              liveActions?.pushLiveProof?.(`claim #${m.vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
+              showToast(`Claimed Vault #${m.vaultId}! Tap Reveal My Private Values below.`);
+              await refreshMyVaultInbox({ silent: true });
+            })
+          );
+          actions.appendChild(btn);
+        }
+
+        // Claimed (or Unlocked Beneficiary / Owner): direct inline Reveal My Private Values right on the card
+        if ((m.isBeneficiary && (m.claimed || m.stateCode === 2)) || m.isOwner) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = m.claimed ? "primary-btn" : "secondary-btn";
+          btn.textContent = cachedDecrypted ? "Refresh Private Values" : "Reveal My Private Values";
+          btn.addEventListener("click", () =>
+            runInlineAction(btn, "Decrypting...", async () => {
+              const freshMeta = await fetchLiveVaultState({
+                vaultAddress: targetVaultAddr,
+                vaultId: m.vaultId,
+                viewerAddress: liveState.account,
+              });
+              const results = await decryptLiveVaultState({
+                walletAddress: liveState.account,
+                vaultAddress: targetVaultAddr,
+                vaultState: freshMeta,
+              });
+              liveState.profileDecryptedByKey.set(cardKey, results);
+              showToast(`Revealed ${results.length} private value(s) on Vault #${m.vaultId}`);
+            })
+          );
+          actions.appendChild(btn);
+        }
+
+        // Open Full Vault link/button
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "ghost-btn";
+        openBtn.textContent = "Open Full Vault";
+        openBtn.addEventListener("click", async () => {
+          closeClaimProfile();
+          switchLane("testnet");
+          if ($("live-vault-id")) $("live-vault-id").value = m.vaultId;
+          await liveActions?.refreshLiveVaultMeta(m.vaultId);
+          $("live-step-manage")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+        actions.appendChild(openBtn);
+
+        card.append(head, kv);
+        if (decryptedBox) card.appendChild(decryptedBox);
+        card.appendChild(actions);
+        list.appendChild(card);
+      });
+      return;
+    }
+
+    // Honest empty state for live connected wallet (zero preview fallback!)
+    const empty = document.createElement("div");
+    empty.className = "profile-empty";
+    const p = document.createElement("p");
+    p.className = "field-help";
+    p.textContent = hasContract
+      ? `No live vaults found for ${shortHex(liveState.account, 6, 4)} on contract ${shortHex(liveState.vaultAddress, 8, 6)}. Paste a different SilentWillVault contract address below to scan it.`
+      : "No SilentWillVault contract is attached yet. Paste a deployed Chain 97 SilentWillVault address below to scan your live vaults, or deploy one in BSC Testnet.";
+    empty.appendChild(p);
+    list.appendChild(empty);
     return;
   }
 
+  // SANDBOX PREVIEW MODE (only when NO live wallet is connected and Preview toggle is ON)
   if (storyPreviewAlert) {
     const p = preset();
-    const previewSlotIdx = 1; // Slot 2 (lets judges test the 30% -> 0% silent cut privacy!)
+    const previewSlotIdx = 1;
     const isClaimed = Boolean(state.claimed[previewSlotIdx]);
     const statusLabel = isClaimed
       ? "Claimed"
@@ -2589,7 +2972,7 @@ function renderClaimProfile() {
     badges.className = "profile-badges";
     const rolePill = document.createElement("span");
     rolePill.className = "live-pill is-ready";
-    rolePill.textContent = `Beneficiary (${p.slots[previewSlotIdx].label}) & Guardian`;
+    rolePill.textContent = `Beneficiary (${getStorySlotLabel(previewSlotIdx)}) & Guardian`;
     const statusPill = document.createElement("span");
     statusPill.className = `live-pill${statusLabel === "Unlocked" || statusLabel === "Claimed" ? " is-ok" : statusLabel === "Safety Timer Running" ? " is-warn" : ""}`;
     statusPill.textContent = statusLabel;
@@ -2676,37 +3059,34 @@ function renderClaimProfile() {
     return;
   }
 
+  // DISCONNECTED DEFAULT STATE
   const empty = document.createElement("div");
   empty.className = "profile-empty";
   const p = document.createElement("p");
   p.className = "field-help";
-  p.textContent = liveState.account
-    ? "No Beneficiary or Guardian vaults were found for this wallet on the active contract yet."
-    : "Connect your wallet on BNB Testnet to auto-scan for safes where you are listed as a Beneficiary or Guardian, or preview the alert flow right now in Story Mode.";
+  p.textContent =
+    "Connect your wallet on BNB Smart Chain Testnet to automatically scan live vaults where you are listed as Owner, Beneficiary, or Guardian.";
   const btnRow = document.createElement("div");
   btnRow.className = "profile-vault-actions";
-  if (!liveState.account) {
-    const connBtn = document.createElement("button");
-    connBtn.type = "button";
-    connBtn.className = "primary-btn";
-    connBtn.textContent = "Connect Wallet";
-    connBtn.addEventListener("click", () => {
-      closeClaimProfile();
-      liveActions?.handleWalletConnect();
-    });
-    btnRow.appendChild(connBtn);
-  }
+  const connBtn = document.createElement("button");
+  connBtn.type = "button";
+  connBtn.className = "primary-btn";
+  connBtn.textContent = "Connect Wallet";
+  connBtn.addEventListener("click", () => {
+    closeClaimProfile();
+    liveActions?.handleWalletConnect();
+  });
   const prevBtn = document.createElement("button");
   prevBtn.type = "button";
   prevBtn.className = "secondary-btn";
-  prevBtn.textContent = "Preview Beneficiary Alert";
+  prevBtn.textContent = "Preview Story Mode Alert";
   prevBtn.addEventListener("click", () => {
     storyPreviewAlert = true;
     alertBannerDismissed = false;
     updateClaimAlertBanner();
     renderClaimProfile();
   });
-  btnRow.appendChild(prevBtn);
+  btnRow.append(connBtn, prevBtn);
   empty.append(p, btnRow);
   list.appendChild(empty);
 }
@@ -2716,10 +3096,19 @@ function openClaimProfile() {
   if (!backdrop) return;
   backdrop.hidden = false;
   renderClaimProfile();
+  if (
+    liveState.account &&
+    liveState.chainId === BSC_TESTNET.chainIdDec &&
+    isValidLiveAddress(liveState.vaultAddress) &&
+    !liveState.scanningInbox &&
+    (!liveState.lastScanAt || Date.now() - liveState.lastScanAt > 20_000)
+  ) {
+    refreshMyVaultInbox({ silent: true }).catch(() => {});
+  }
   stopClaimProfileTimer();
   claimProfileTimer = setInterval(() => {
     if (backdrop.hidden) return stopClaimProfileTimer();
-    renderClaimProfile();
+    if (!profileActionBusy) renderClaimProfile();
   }, 1000);
   $("btn-close-claim-profile")?.focus();
 }
@@ -2735,12 +3124,11 @@ function openAuditorModal(slotIdx) {
   const rowsEl = $("auditor-modal-rows");
   if (!backdrop || !rowsEl) return;
   const p = preset();
-  const slotInfo = p.slots[slotIdx];
   const amt = state.finalSharesMicro[slotIdx] || 0n;
   const handle = state.receiptHandles[slotIdx] || state.shareHandles[slotIdx] || state.weightHandles[slotIdx];
 
   if ($("auditor-modal-slot-label")) {
-    $("auditor-modal-slot-label").textContent = `Granted Decrypted Receipt · ${slotInfo.label}`;
+    $("auditor-modal-slot-label").textContent = `Granted Decrypted Receipt · ${getStorySlotLabel(slotIdx)}`;
   }
   if ($("auditor-modal-amount")) {
     $("auditor-modal-amount").textContent = `${formatMicroUSDC(amt)} cUSDC`;
@@ -2753,10 +3141,10 @@ function openAuditorModal(slotIdx) {
   rowsEl.appendChild(
     createProfileKvRow("Vault Principal Total", "[ENCRYPTED / ACCESS DENIED]", { locked: true })
   );
-  p.slots.forEach((s, j) => {
+  p.slots.forEach((_, j) => {
     if (j === slotIdx) return;
     rowsEl.appendChild(
-      createProfileKvRow(`Slot ${j + 1} · ${s.label}`, "[ENCRYPTED / ACCESS DENIED]", { locked: true })
+      createProfileKvRow(`Slot ${j + 1} · ${getStorySlotLabel(j)}`, "[ENCRYPTED / ACCESS DENIED]", { locked: true })
     );
   });
 
@@ -2797,13 +3185,14 @@ function buildSafeAppLink({ mode, vaultId, contractAddr }) {
 }
 
 function downloadCheckInIcs({ mode = "story", vaultId = "1", contractAddr = "", dueDate = null } = {}) {
+  const safeVaultId = /^[1-9]\d*$/.test(String(vaultId || "").trim()) ? String(vaultId).trim() : "1";
   const now = new Date();
   const start = dueDate instanceof Date && !Number.isNaN(dueDate.getTime())
     ? dueDate
     : new Date(now.getTime() + Math.max(1, storyCheckinDays) * 86400 * 1000);
   const end = new Date(start.getTime() + 30 * 60 * 1000);
-  const safeLink = buildSafeAppLink({ mode, vaultId, contractAddr });
-  const uid = `silentwill-vault-${vaultId}-${now.getTime()}@silentwill.local`;
+  const safeLink = buildSafeAppLink({ mode, vaultId: safeVaultId, contractAddr });
+  const uid = `silentwill-vault-${safeVaultId}-${now.getTime()}@silentwill.local`;
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -2814,20 +3203,20 @@ function downloadCheckInIcs({ mode = "story", vaultId = "1", contractAddr = "", 
     `DTSTAMP:${formatIcsUtc(now)}`,
     `DTSTART:${formatIcsUtc(start)}`,
     `DTEND:${formatIcsUtc(end)}`,
-    `SUMMARY:SilentWill Heartbeat Check-In (Vault #${vaultId})`,
+    `SUMMARY:SilentWill Heartbeat Check-In (Vault #${safeVaultId})`,
     `DESCRIPTION:Run a 1-click Check In via syncTrust() to reset your SilentWill unlock timer. App link: ${safeLink}. Zero vault balances or splits are stored in this calendar event.`,
     `URL:${safeLink}`,
     "BEGIN:VALARM",
     "TRIGGER:-PT1H",
     "ACTION:DISPLAY",
-    `DESCRIPTION:SilentWill Check-In due soon for Vault #${vaultId}`,
+    `DESCRIPTION:SilentWill Check-In due soon for Vault #${safeVaultId}`,
     "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",
     "",
   ];
-  triggerFileDownload(`SilentWill-Vault-${vaultId}-CheckIn.ics`, lines.join("\r\n"), "text/calendar;charset=utf-8");
-  showToast(`Downloaded calendar reminder (.ics) for Vault #${vaultId}`);
+  triggerFileDownload(`SilentWill-Vault-${safeVaultId}-CheckIn.ics`, lines.join("\r\n"), "text/calendar;charset=utf-8");
+  showToast(`Downloaded calendar reminder (.ics) for Vault #${safeVaultId}`);
 }
 
 function openEmergencyClaimKit({ mode = "story", vaultId = "1", contractAddr = "" } = {}) {
@@ -2835,14 +3224,15 @@ function openEmergencyClaimKit({ mode = "story", vaultId = "1", contractAddr = "
   const detailsEl = $("claim-kit-details");
   if (!backdrop || !detailsEl) return;
 
+  const safeVaultId = /^[1-9]\d*$/.test(String(vaultId || "").trim()) ? String(vaultId).trim() : "1";
   const hasLiveContract = isValidLiveAddress(contractAddr);
-  const safeLink = buildSafeAppLink({ mode: hasLiveContract ? "live" : mode, vaultId, contractAddr });
+  const safeLink = buildSafeAppLink({ mode: hasLiveContract ? "live" : mode, vaultId: safeVaultId, contractAddr });
   const contractDisplay = hasLiveContract
     ? contractAddr
     : "Sandbox Preview (deploy on Chain 97 to attach your live 0x contract)";
 
   activeClaimKitPayload = {
-    vaultId: String(vaultId || "1"),
+    vaultId: safeVaultId,
     contractDisplay,
     network: "BNB Smart Chain Testnet (Chain ID 97)",
     safeLink,
@@ -2908,9 +3298,19 @@ async function refreshMyVaultInbox({ silent = true } = {}) {
     liveState.chainId !== BSC_TESTNET.chainIdDec
   ) {
     liveState.inboxMatches = [];
+    liveState.scanningInbox = false;
     renderLiveInbox();
     updateClaimAlertBanner();
+    updateClaimProfileScanBanner();
+    if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+      renderClaimProfile();
+    }
     return;
+  }
+  liveState.scanningInbox = true;
+  updateClaimProfileScanBanner();
+  if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+    renderClaimProfile();
   }
   try {
     const res = await scanMyLiveVaults({
@@ -2919,14 +3319,14 @@ async function refreshMyVaultInbox({ silent = true } = {}) {
     });
     const scannedAtSec = Math.floor(Date.now() / 1000);
     liveState.inboxMatches = (res.matches || []).map((m) => ({ ...m, scannedAtSec }));
-    if (getLiveProfileMatches().length > 0) {
+    liveState.lastScanAt = Date.now();
+    liveState.lastScanTotalVaults = Number(res.totalVaults || 0);
+    liveState.lastScanContract = res.contractAddress || liveState.vaultAddress;
+    if (getLiveAlertMatches().length > 0) {
       alertBannerDismissed = false;
     }
     renderLiveInbox();
     updateClaimAlertBanner();
-    if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
-      renderClaimProfile();
-    }
 
     const actionable = liveState.inboxMatches.find(
       (m) => m.isBeneficiary && !m.claimed && (m.stateCode === 2 || m.unlockReady)
@@ -2942,11 +3342,17 @@ async function refreshMyVaultInbox({ silent = true } = {}) {
         );
       }
     } else if (!silent && liveState.inboxMatches.length === 0) {
-      showToast("No safes found for this wallet on the attached contract.");
+      showToast(`No live vaults found on contract ${shortHex(liveState.vaultAddress, 8, 6)}.`);
     }
   } catch (err) {
     if (!silent) {
       showToast(friendlyWalletError(err), { isError: true });
+    }
+  } finally {
+    liveState.scanningInbox = false;
+    updateClaimProfileScanBanner();
+    if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+      renderClaimProfile();
     }
   }
 }
@@ -2966,6 +3372,11 @@ function clearWalletDisplay(toastMsg = "") {
   liveState.setupExpanded = false;
   liveState.inboxMatches = [];
   liveState.notifiedKeys.clear();
+  liveState.scanningInbox = false;
+  liveState.lastScanAt = 0;
+  liveState.lastScanTotalVaults = 0;
+  liveState.lastScanContract = "";
+  liveState.profileDecryptedByKey.clear();
   clearLiveDecryptedResults();
 
   if (liveState.claimMode && isValidLiveAddress(liveState.vaultAddress) && liveState.vaultId) {
@@ -2988,6 +3399,7 @@ function clearWalletDisplay(toastMsg = "") {
   syncSetupCardUI();
   renderLiveInbox();
   updateClaimAlertBanner();
+  updateClaimProfileScanBanner();
   if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
     renderClaimProfile();
   }
@@ -3210,6 +3622,16 @@ async function loadProofJson() {
       const fresh = await res.json();
       if (fresh && fresh.contract) {
         proofData = fresh;
+        const canonical = String(fresh.bscTestnet?.vaultAddress || "").trim();
+        if (isValidLiveAddress(canonical) && !pendingSharedContract && !isValidLiveAddress(liveState.vaultAddress)) {
+          liveState.vaultAddress = canonical;
+          if ($("custom-vault-address")) $("custom-vault-address").value = canonical;
+          syncSetupCardUI();
+          updateClaimProfileScanBanner();
+          if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
+            refreshMyVaultInbox({ silent: true }).catch(() => {});
+          }
+        }
         renderProofCard(fresh);
         return;
       }
@@ -3340,8 +3762,12 @@ function bindEvents() {
     });
   });
 
-  // Judge Preview Beneficiary Alert toggle in Story Mode Private Lens
+  // Judge Preview Beneficiary Alert toggle in Story Mode Private Lens (only active when no live wallet connected)
   $("btn-preview-beneficiary-alert")?.addEventListener("click", () => {
+    if (liveState.account) {
+      showToast("Disconnect your live wallet first to preview Story Mode alerts.");
+      return;
+    }
     storyPreviewAlert = !storyPreviewAlert;
     if (storyPreviewAlert) alertBannerDismissed = false;
     updateClaimAlertBanner();
@@ -3373,6 +3799,40 @@ function bindEvents() {
       renderClaimProfile();
     } finally {
       setBtnBusy("btn-profile-rescan", false);
+    }
+  });
+  $("btn-profile-attach-contract")?.addEventListener("click", async () => {
+    const inputEl = $("profile-alt-contract-input");
+    const addr = inputEl?.value.trim() || "";
+    if (!isValidAddress(addr)) {
+      showToast("Enter a valid 42-character 0x SilentWillVault address.", { isError: true });
+      return;
+    }
+    setBtnBusy("btn-profile-attach-contract", true, "Checking...");
+    try {
+      const code = await rpcGetCode(addr);
+      if (!code || code.length <= 2) {
+        showToast(`No deployed contract found at ${shortHex(addr, 8, 6)}.`, { isError: true });
+        return;
+      }
+      liveState.vaultAddress = addr;
+      liveState.profileDecryptedByKey.clear();
+      saveContractAddress(addr);
+      if ($("custom-vault-address")) $("custom-vault-address").value = addr;
+      if (inputEl) inputEl.value = "";
+      syncSetupCardUI();
+      renderProofCard(proofData || PROOF_FALLBACK);
+      updateClaimProfileScanBanner();
+      showToast(`Switched scanner to contract ${shortHex(addr, 8, 6)}`);
+      if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
+        await refreshMyVaultInbox({ silent: false });
+      } else {
+        renderClaimProfile();
+      }
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setBtnBusy("btn-profile-attach-contract", false);
     }
   });
 
@@ -3641,6 +4101,23 @@ function bindEvents() {
     updateLiveSplitSum();
   };
 
+  const syncStep2NicknameInputs = () => {
+    for (let i = 0; i < 4; i++) {
+      const addr = $(`live-ben-${i}`)?.value.trim() || "";
+      const nameEl = $(`live-ben-name-${i}`);
+      if (nameEl && document.activeElement !== nameEl) {
+        nameEl.value = isValidLiveAddress(addr) ? getWalletNickname(addr) : "";
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const addr = $(`live-g${i}`)?.value.trim() || "";
+      const nameEl = $(`live-g-name-${i}`);
+      if (nameEl && document.activeElement !== nameEl) {
+        nameEl.value = isValidLiveAddress(addr) ? getWalletNickname(addr) : "";
+      }
+    }
+  };
+
   const syncLiveGuardianUI = () => {
     const n = liveState.guardianCount;
     document.querySelectorAll("[data-live-guardians]").forEach((btn) => {
@@ -3656,12 +4133,13 @@ function bindEvents() {
         liveState.guardianThreshold = n === 3 ? 2 : 1;
       }
       for (let i = 0; i < 3; i++) {
-        const inp = $(`live-g${i}`);
-        if (inp) inp.hidden = i >= n;
+        const card = $(`live-g-card-${i}`);
+        if (card) card.hidden = i >= n;
       }
       if (liveState.account && $("live-g0") && !$("live-g0").value.trim()) {
         $("live-g0").value = liveState.account;
       }
+      syncStep2NicknameInputs();
       const picker = $("live-threshold-picker");
       if (picker) {
         picker.textContent = "";
@@ -3684,6 +4162,134 @@ function bindEvents() {
     });
     document.querySelectorAll("[data-veto-sec]").forEach((btn) => {
       btn.classList.toggle("is-active", Number(btn.dataset.vetoSec) === liveState.vetoSeconds);
+    });
+  };
+
+  const openInlineNickEditor = (hostEl, addr, fallbackLabel, onSaved) => {
+    if (!hostEl || !isValidLiveAddress(addr)) return;
+    hostEl.replaceChildren();
+    const wrap = document.createElement("div");
+    wrap.className = "inline-nick-editor";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "text-input inline-nick-input";
+    inp.value = getWalletNickname(addr);
+    inp.placeholder = `Name (e.g. ${fallbackLabel})`;
+    inp.maxLength = 32;
+    inp.setAttribute("aria-label", `Edit local nickname for ${fallbackLabel}`);
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "secondary-btn inline-nick-save";
+    saveBtn.textContent = "Save";
+
+    const commit = () => {
+      setWalletNickname(addr, inp.value);
+      syncStep2NicknameInputs();
+      if (typeof onSaved === "function") onSaved();
+      if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+        renderClaimProfile();
+      }
+      showToast(
+        sanitizeNickname(inp.value)
+          ? `Saved local name "${sanitizeNickname(inp.value)}" in this browser only`
+          : `Cleared local name for ${shortHex(addr, 6, 4)}`
+      );
+    };
+
+    saveBtn.addEventListener("click", commit);
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        if (typeof onSaved === "function") onSaved();
+      }
+    });
+
+    wrap.append(inp, saveBtn);
+    hostEl.appendChild(wrap);
+    inp.focus();
+    inp.select();
+  };
+
+  const renderLiveVaultPeople = (meta) => {
+    const section = $("live-vault-people-section");
+    const list = $("live-vault-people-list");
+    if (!section || !list) return;
+    list.replaceChildren();
+
+    const entries = [];
+    if (meta.viewerIsGrantor) {
+      for (let i = 0; i < 4; i++) {
+        const ben = meta.beneficiaries?.[i] || "";
+        if (isValidLiveAddress(ben) && !isBurnPlaceholder(ben)) {
+          entries.push({
+            role: i === 0 ? "Slot 1 · Primary" : `Slot ${i + 1}`,
+            fallback: `Person ${i + 1}`,
+            addr: ben,
+          });
+        }
+      }
+      const gCount = Number(meta.guardianCount || 0);
+      for (let i = 0; i < gCount; i++) {
+        const g = meta.guardians?.[i] || "";
+        if (isValidLiveAddress(g)) {
+          entries.push({
+            role: `Guardian ${i + 1}`,
+            fallback: `Guardian ${i + 1}`,
+            addr: g,
+          });
+        }
+      }
+    } else if (meta.viewerIsBeneficiary && Number.isInteger(meta.viewerSlot) && meta.viewerSlot >= 0) {
+      const ownAddr = meta.beneficiaries?.[meta.viewerSlot] || liveState.account;
+      if (isValidLiveAddress(ownAddr)) {
+        entries.push({
+          role: `Your Slot (Slot ${meta.viewerSlot + 1})`,
+          fallback: `Person ${meta.viewerSlot + 1}`,
+          addr: ownAddr,
+        });
+      }
+    }
+
+    if (entries.length === 0) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+
+    entries.forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "live-person-row";
+
+      const left = document.createElement("div");
+      left.className = "nick-label-wrap";
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "field-label";
+      labelSpan.textContent = formatWalletLabel(entry.addr, entry.fallback);
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "nick-edit-btn";
+      editBtn.title = "Rename locally (saved in this browser only)";
+      editBtn.setAttribute("aria-label", `Rename ${entry.fallback} locally`);
+      editBtn.textContent = "✎";
+      editBtn.addEventListener("click", () => {
+        openInlineNickEditor(left, entry.addr, entry.fallback, () => {
+          if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+        });
+      });
+
+      left.append(labelSpan, editBtn);
+
+      const roleTag = document.createElement("span");
+      roleTag.className = "live-person-role";
+      roleTag.textContent = entry.role;
+
+      row.append(left, roleTag);
+      list.appendChild(row);
     });
   };
 
@@ -3738,7 +4344,7 @@ function bindEvents() {
     const inputAddr = $("custom-vault-address")?.value.trim() || "";
     const addr = isValidLiveAddress(inputAddr) ? inputAddr : liveState.vaultAddress;
     if (!isValidLiveAddress(addr)) {
-      throw new Error("Click 'Deploy Safe Contract (1-Click)' or attach a contract address first.");
+      throw new Error("Open Advanced Contract Options to deploy or attach a SilentWillVault contract first.");
     }
     liveState.vaultAddress = addr;
     return addr;
@@ -3772,7 +4378,10 @@ function bindEvents() {
     const roles = [];
     if (meta.viewerIsGrantor) roles.push("Owner");
     if (meta.viewerIsBeneficiary) {
-      roles.push(`Person ${meta.viewerSlot + 1}${meta.claimed[meta.viewerSlot] ? " (Claimed)" : ""}`);
+      const slotAddr = meta.beneficiaries?.[meta.viewerSlot] || liveState.account;
+      const nick = getWalletNickname(slotAddr);
+      const slotName = nick || `Person ${meta.viewerSlot + 1}`;
+      roles.push(`${slotName}${meta.claimed[meta.viewerSlot] ? " (Claimed)" : ""}`);
     }
     if (viewerIsGuardian) roles.push("Guardian");
     if ($("live-meta-role")) {
@@ -3781,6 +4390,8 @@ function bindEvents() {
     if ($("live-meta-handle")) {
       $("live-meta-handle").textContent = shortHex(meta.principalHandle, 10, 8);
     }
+
+    renderLiveVaultPeople(meta);
 
     const principalEmpty = /^0x0+$/.test(String(meta.principalHandle || ""));
     if ($("live-finish-deposit-bar")) {
@@ -3798,6 +4409,7 @@ function bindEvents() {
       const row = $(`live-edit-row-${i}`);
       const label = $(`live-edit-label-${i}`);
       const inp = $(`live-edit-pct-${i}`);
+      const editNickBtn = $(`btn-live-edit-nick-${i}`);
       if (row) row.hidden = padded;
       if (inp) {
         inp.disabled = padded;
@@ -3805,7 +4417,10 @@ function bindEvents() {
       }
       if (!padded) {
         realIndices.push(i);
-        if (label) label.textContent = `Person ${i + 1} (${shortHex(ben, 6, 4)})`;
+        if (label) label.textContent = formatWalletLabel(ben, `Person ${i + 1}`);
+        if (editNickBtn) editNickBtn.hidden = false;
+      } else if (editNickBtn) {
+        editNickBtn.hidden = true;
       }
     }
     if (vaultChanged && realIndices.length > 0) {
@@ -3956,6 +4571,8 @@ function bindEvents() {
       renderZeroSlotsDrawer();
       syncSetupCardUI();
       renderLiveInbox();
+      updateClaimAlertBanner();
+      updateClaimProfileScanBanner();
       showToast("Wallet connected");
       if (liveState.chainId === BSC_TESTNET.chainIdDec) {
         await refreshLiveBalances();
@@ -4055,6 +4672,7 @@ function bindEvents() {
       resetZamaSession();
       liveState.decryptedCUsdc = null;
       liveState.notifiedKeys.clear();
+      liveState.profileDecryptedByKey.clear();
       clearLiveDecryptedResults();
       if (!accounts || accounts.length === 0) {
         clearWalletDisplay("Wallet disconnected");
@@ -4065,24 +4683,33 @@ function bindEvents() {
         syncHeaderWalletUI();
         renderZeroSlotsDrawer();
         renderLiveInbox();
+        updateClaimAlertBanner();
+        updateClaimProfileScanBanner();
         if (liveState.chainId === BSC_TESTNET.chainIdDec) {
           refreshLiveBalances();
           if (liveState.vaultId && liveState.vaultAddress) {
             refreshLiveVaultMeta().catch(() => {});
           }
           refreshMyVaultInbox({ silent: true }).catch(() => {});
+        } else if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+          renderClaimProfile();
         }
       }
     });
     window.ethereum.on("chainChanged", (chainHex) => {
       resetZamaSession();
+      liveState.profileDecryptedByKey.clear();
       const dec = Number.parseInt(chainHex, 16);
       if (Number.isFinite(dec)) {
         liveState.chainId = dec;
         syncHeaderWalletUI();
+        updateClaimAlertBanner();
+        updateClaimProfileScanBanner();
         if (dec === BSC_TESTNET.chainIdDec && liveState.account) {
           refreshLiveBalances();
           refreshMyVaultInbox({ silent: true }).catch(() => {});
+        } else if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+          renderClaimProfile();
         }
       }
     });
@@ -4115,12 +4742,16 @@ function bindEvents() {
       const acct = requireConnectedAccount();
       const res = await deploySilentWillVault(acct);
       liveState.vaultAddress = res.vaultAddress;
+      liveState.profileDecryptedByKey.clear();
+      saveContractAddress(res.vaultAddress);
       if ($("custom-vault-address")) $("custom-vault-address").value = res.vaultAddress;
       pushLiveProof("Deploy SilentWillVault", res.txHash, `Contract ${shortHex(res.vaultAddress, 8, 6)}`);
-      showToast("Safe contract deployed!");
+      showToast(`Safe contract deployed (${shortHex(res.vaultAddress, 8, 6)})!`);
       await refreshLiveBalances();
       syncSetupCardUI();
+      updateClaimProfileScanBanner();
       renderProofCard(proofData || PROOF_FALLBACK);
+      refreshMyVaultInbox({ silent: true }).catch(() => {});
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
@@ -4130,15 +4761,13 @@ function bindEvents() {
   });
 
   $("btn-live-use-shared")?.addEventListener("click", async () => {
-    const sharedAddr = String(
-      proofData?.bscTestnet?.vaultAddress || SHARED_DEMO_VAULT_CONTRACT || ""
-    ).trim();
+    const sharedAddr = getCanonicalSharedContract();
     if (!isValidAddress(sharedAddr)) {
       const adv = $("live-advanced-drawer");
       if (adv) adv.open = true;
-      $("custom-vault-address")?.focus();
+      $("btn-live-deploy")?.focus();
       showToast(
-        "No shared Chain 97 contract is pinned yet. Deploy once with 1 click above, or paste a deployed SilentWillVault address below."
+        "Open Advanced Contract Options below to deploy your own contract or attach a deployed Chain 97 address."
       );
       return;
     }
@@ -4150,8 +4779,11 @@ function bindEvents() {
         throw new Error(`No bytecode found at shared contract ${shortHex(sharedAddr, 8, 6)}.`);
       }
       liveState.vaultAddress = sharedAddr;
+      liveState.profileDecryptedByKey.clear();
+      saveContractAddress("");
       if ($("custom-vault-address")) $("custom-vault-address").value = sharedAddr;
       syncSetupCardUI();
+      updateClaimProfileScanBanner();
       renderProofCard(proofData || PROOF_FALLBACK);
       showToast(`Attached Shared Demo Vault Contract (${shortHex(sharedAddr, 8, 6)})`);
       if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
@@ -4176,8 +4808,11 @@ function bindEvents() {
       const code = await rpcGetCode(addr);
       if (code.length > 2) {
         liveState.vaultAddress = addr;
+        liveState.profileDecryptedByKey.clear();
+        saveContractAddress(addr);
         showToast(`Attached contract ${shortHex(addr, 8, 6)}`);
         syncSetupCardUI();
+        updateClaimProfileScanBanner();
         renderProofCard(proofData || PROOF_FALLBACK);
         if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
           await refreshLiveBalances();
@@ -4199,7 +4834,7 @@ function bindEvents() {
       });
       const btn = $("btn-live-prepare-dollars");
       if (btn && !btn.dataset.origLabel) {
-        btn.textContent = `Prepare Test Dollars (${formatPrepDollarLabel(liveState.prepAmount)})`;
+        btn.textContent = `Mint & Wrap Free cUSDCMock (${formatPrepDollarLabel(liveState.prepAmount)})`;
       }
     });
   });
@@ -4336,6 +4971,20 @@ function bindEvents() {
         }
         guardianThreshold = Math.min(liveState.guardianCount, Math.max(1, liveState.guardianThreshold));
         vetoWindow = liveState.vetoSeconds;
+      }
+
+      // Persist any typed local nicknames strictly to browser localStorage (NEVER sent onchain)
+      for (let i = 0; i < liveState.recipientCount; i++) {
+        const nick = $(`live-ben-name-${i}`)?.value || "";
+        if (sanitizeNickname(nick) && isValidLiveAddress(beneficiaries[i])) {
+          setWalletNickname(beneficiaries[i], nick);
+        }
+      }
+      for (let i = 0; i < guardians.length; i++) {
+        const nick = $(`live-g-name-${i}`)?.value || "";
+        if (sanitizeNickname(nick) && isValidLiveAddress(guardians[i])) {
+          setWalletNickname(guardians[i], nick);
+        }
       }
 
       setFheStepper("live-fhe-stepper", 0);
@@ -4696,7 +5345,7 @@ function bindEvents() {
           row.className = "kv-row";
           const key = document.createElement("span");
           key.className = "kv-key";
-          key.textContent = `${item.label} (${shortHex(item.handle, 6, 4)})`;
+          key.textContent = `${decorateDecryptLabel(item.label, meta)} (${shortHex(item.handle, 6, 4)})`;
           const val = document.createElement("span");
           val.className = "kv-val tabular";
           val.textContent = item.display;
@@ -4747,6 +5396,82 @@ function bindEvents() {
     $("live-step-setup")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
+  // Step 2: Bidirectional local nickname <-> wallet address sync (strictly localStorage only)
+  for (let i = 0; i < 4; i++) {
+    const nameEl = $(`live-ben-name-${i}`);
+    const addrEl = $(`live-ben-${i}`);
+    nameEl?.addEventListener("input", () => {
+      const addr = addrEl?.value.trim() || "";
+      if (isValidLiveAddress(addr)) {
+        setWalletNickname(addr, nameEl.value);
+        if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+      }
+    });
+    addrEl?.addEventListener("input", () => {
+      const addr = addrEl.value.trim();
+      if (!isValidLiveAddress(addr)) return;
+      const typed = sanitizeNickname(nameEl?.value || "");
+      const saved = getWalletNickname(addr);
+      if (typed && !saved) {
+        setWalletNickname(addr, typed);
+      } else if (nameEl && saved) {
+        nameEl.value = saved;
+      }
+    });
+  }
+
+  for (let i = 0; i < 3; i++) {
+    const nameEl = $(`live-g-name-${i}`);
+    const addrEl = $(`live-g${i}`);
+    nameEl?.addEventListener("input", () => {
+      const addr = addrEl?.value.trim() || "";
+      if (isValidLiveAddress(addr)) {
+        setWalletNickname(addr, nameEl.value);
+        if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+      }
+    });
+    addrEl?.addEventListener("input", () => {
+      const addr = addrEl.value.trim();
+      if (!isValidLiveAddress(addr)) return;
+      const typed = sanitizeNickname(nameEl?.value || "");
+      const saved = getWalletNickname(addr);
+      if (typed && !saved) {
+        setWalletNickname(addr, typed);
+      } else if (nameEl && saved) {
+        nameEl.value = saved;
+      }
+    });
+  }
+
+  // Step 3: Inline pencil rename buttons inside Quietly Change Secret Percentages (reusable across edits)
+  const bindLiveEditNick = (i) => {
+    $(`btn-live-edit-nick-${i}`)?.addEventListener("click", () => {
+      const meta = liveState.vaultMeta;
+      const ben = meta?.beneficiaries?.[i] || "";
+      const labelEl = $(`live-edit-label-${i}`);
+      const wrapEl = labelEl?.parentElement;
+      if (!wrapEl || !isValidLiveAddress(ben)) return;
+      openInlineNickEditor(wrapEl, ben, `Person ${i + 1}`, () => {
+        wrapEl.replaceChildren();
+        const freshLabel = document.createElement("span");
+        freshLabel.className = "field-label";
+        freshLabel.id = `live-edit-label-${i}`;
+        freshLabel.textContent = formatWalletLabel(ben, `Person ${i + 1}`);
+        const freshBtn = document.createElement("button");
+        freshBtn.type = "button";
+        freshBtn.className = "nick-edit-btn";
+        freshBtn.id = `btn-live-edit-nick-${i}`;
+        freshBtn.title = "Rename locally";
+        freshBtn.setAttribute("aria-label", `Rename Person ${i + 1} locally`);
+        freshBtn.textContent = "✎";
+        wrapEl.append(freshLabel, freshBtn);
+        bindLiveEditNick(i);
+        if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+      });
+    });
+  };
+  for (let i = 0; i < 4; i++) bindLiveEditNick(i);
+
   $("btn-live-copy-proof")?.addEventListener("click", async () => {
     const payload = JSON.stringify(
       {
@@ -4772,16 +5497,18 @@ function bindEvents() {
     refreshMyVaultInbox,
     renderLiveInbox,
     syncClaimModeLayout,
+    pushLiveProof,
   };
 
   syncLiveRecipientUI();
   syncLiveGuardianUI();
+  syncStep2NicknameInputs();
   syncLiveDepositLabel();
   updateLiveEditSplitSum();
   window.addEventListener("resize", () => syncAllGlidePills({ instant: true }));
 }
 
-// Init (handle ?preset=, ?contract=&vault=, and #testnet/#security deep links)
+// Init (handle ?preset=, ?contract=&vault=/vaultId=, and #testnet/#security deep links)
 let pendingSharedContract = "";
 let pendingSharedVaultId = "";
 let liveActions = null;
@@ -4799,13 +5526,19 @@ try {
     activeLane = hash;
   }
   const contractParam = (params.get("contract") || "").trim();
-  const vaultParam = (params.get("vault") || "").trim();
+  const vaultParam = (params.get("vault") || params.get("vaultId") || "").trim();
   if (contractParam && isValidLiveAddress(contractParam)) {
     pendingSharedContract = contractParam;
     pendingSharedVaultId = /^[1-9]\d*$/.test(vaultParam) ? vaultParam : "1";
     activeLane = "testnet";
-  } else if (DEFAULT_VAULT_CONTRACT && isValidLiveAddress(DEFAULT_VAULT_CONTRACT)) {
-    liveState.vaultAddress = DEFAULT_VAULT_CONTRACT;
+  } else {
+    const savedAddr = getSavedContractAddress();
+    const sharedAddr = getCanonicalSharedContract();
+    if (savedAddr) {
+      liveState.vaultAddress = savedAddr;
+    } else if (sharedAddr) {
+      liveState.vaultAddress = sharedAddr;
+    }
   }
 } catch {
   // Ignore URL parsing issues
@@ -4819,6 +5552,7 @@ async function initSharedSafeFromUrl(contractAddr, vaultId) {
         const url = new URL(window.location.href);
         url.searchParams.delete("contract");
         url.searchParams.delete("vault");
+        url.searchParams.delete("vaultId");
         window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
       } catch {
         // Ignore history restrictions
@@ -4828,18 +5562,25 @@ async function initSharedSafeFromUrl(contractAddr, vaultId) {
       });
       return;
     }
+    switchLane("testnet");
     liveState.vaultAddress = contractAddr;
+    liveState.profileDecryptedByKey.clear();
+    saveContractAddress(contractAddr);
     liveState.claimMode = true;
     liveState.showCreatorInClaimMode = false;
     liveState.vaultId = vaultId || "1";
     if ($("custom-vault-address")) $("custom-vault-address").value = contractAddr;
     if ($("live-vault-id")) $("live-vault-id").value = liveState.vaultId;
     syncSetupCardUI();
+    updateClaimProfileScanBanner();
     renderLiveInbox();
     if (liveActions?.refreshLiveVaultMeta) {
       await liveActions.refreshLiveVaultMeta(liveState.vaultId).catch((err) => {
         showToast(friendlyWalletError(err), { isError: true });
       });
+    }
+    if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
+      refreshMyVaultInbox({ silent: true }).catch(() => {});
     }
   } catch (err) {
     showToast(friendlyWalletError(err), { isError: true });
@@ -4855,8 +5596,12 @@ if (activeLane !== "story") {
 }
 loadProofJson();
 bindEvents();
+if (isValidLiveAddress(liveState.vaultAddress) && $("custom-vault-address")) {
+  $("custom-vault-address").value = liveState.vaultAddress;
+}
 syncHeaderWalletUI();
 syncSetupCardUI();
+updateClaimProfileScanBanner();
 renderLiveInbox();
 initHoldToConfirm();
 initMagneticButton();
