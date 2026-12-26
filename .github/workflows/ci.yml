@@ -48,12 +48,30 @@ jobs:
           echo "=== contracts installed versions ===" >> ../ci-out/debug.log
           node -e '
             const fs = require("fs");
+            const path = require("path");
             for (const p of ["@fhevm/solidity", "@fhevm/hardhat-plugin-v3", "hardhat"]) {
               const f = "node_modules/" + p + "/package.json";
               if (fs.existsSync(f)) {
                 const j = JSON.parse(fs.readFileSync(f, "utf8"));
                 console.log(p, j.version, "exports:", JSON.stringify(j.exports || j.main || ""));
               }
+            }
+            const tDir = "node_modules/@fhevm/hardhat-plugin-v3/_types";
+            if (fs.existsSync(tDir)) {
+              const walk = (d) => {
+                for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                  const full = path.join(d, e.name);
+                  if (e.isDirectory()) walk(full);
+                  else if (e.name.endsWith(".d.ts")) {
+                    const txt = fs.readFileSync(full, "utf8");
+                    if (txt.includes("encrypt") || txt.includes("decrypt") || txt.includes("Fhevm")) {
+                      console.log("--- FILE:", full, "---");
+                      console.log(txt.slice(0, 6000));
+                    }
+                  }
+                }
+              };
+              walk(tDir);
             }
           ' >> ../ci-out/debug.log 2>&1 || true
 

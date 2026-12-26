@@ -10,7 +10,29 @@ const WASM_DIR = path.join(DIST_DIR, "wasm");
 fs.rmSync(DIST_DIR, { recursive: true, force: true });
 fs.mkdirSync(DIST_DIR, { recursive: true });
 
-// 1. Bundle @zama-fhe/sdk + viem for browsers
+// 1. Bundle @zama-fhe/sdk + viem for browsers (shim dead Node-only fallback imports inside @fhevm/sdk)
+const nodeShimPlugin = {
+  name: "browser-node-shims",
+  setup(build) {
+    build.onResolve({ filter: /^(node:)?(url|fs|path|module|worker_threads|perf_hooks|os|child_process)$/ }, (args) => ({
+      path: args.path,
+      namespace: "node-shim",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "node-shim" }, (args) => {
+      if (args.path === "node:url" || args.path === "url") {
+        return {
+          contents: `export const pathToFileURL = (p) => new URL(String(p), "https://localhost/"); export default { pathToFileURL };`,
+          loader: "js",
+        };
+      }
+      return {
+        contents: `export default {};`,
+        loader: "js",
+      };
+    });
+  },
+};
+
 const result = await esbuild.build({
   entryPoints: ["entry.js"],
   bundle: true,
@@ -21,6 +43,7 @@ const result = await esbuild.build({
   minify: true,
   sourcemap: false,
   metafile: true,
+  plugins: [nodeShimPlugin],
   outfile: path.join(DIST_DIR, "zama-sdk.bundle.mjs"),
   define: {
     "process.env.NODE_ENV": '"production"',
