@@ -126,7 +126,7 @@ jobs:
       - name: Enforce build exit status
         shell: bash
         run: |
-          source ci-out/status.env
+          source status.env
           echo "Summary: COMPILE_RC=$COMPILE_RC TEST_RC=$TEST_RC BUNDLE_RC=$BUNDLE_RC"
           if [ "$COMPILE_RC" -ne 0 ] || [ "$TEST_RC" -ne 0 ] || [ "$BUNDLE_RC" -ne 0 ]; then
             exit 1
