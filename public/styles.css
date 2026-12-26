@@ -3554,6 +3554,17 @@ body.is-tour-active .mobile-action-bar {
   font-weight: 500;
 }
 
+.live-demo-note {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(209, 169, 84, 0.08);
+  border: 1px solid rgba(209, 169, 84, 0.28);
+  color: var(--gold-hover);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 .live-connect-box {
   display: flex;
   flex-direction: column;

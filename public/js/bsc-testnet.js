@@ -118,5 +118,6 @@ export async function rpcGetCode(address) {
 }
 
 export function isValidAddress(addr) {
-  return /^0x[a-fA-F0-9]{40}$/.test(String(addr || "").trim());
+  const s = String(addr || "").trim();
+  return /^0x[a-fA-F0-9]{40}$/.test(s) && !/^0x0{40}$/i.test(s);
 }

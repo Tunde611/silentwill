@@ -73,23 +73,56 @@ let readClientCache = null;
 
 async function loadBundle() {
   if (!bundlePromise) {
-    bundlePromise = import("/vendor/zama-sdk.bundle.mjs");
+    bundlePromise = import("/vendor/zama-sdk.bundle.mjs").catch((err) => {
+      bundlePromise = null;
+      throw err;
+    });
   }
   return bundlePromise;
 }
 
 export async function loadVaultArtifact() {
   if (!artifactPromise) {
-    artifactPromise = fetch("/abi/SilentWillVault.artifact.json").then(async (res) => {
-      if (!res.ok) throw new Error(`Could not load SilentWillVault artifact (HTTP ${res.status})`);
-      const data = await res.json();
-      if (!data?.abi || !data?.bytecode || !data.bytecode.startsWith("0x60")) {
-        throw new Error("Compiled SilentWillVault artifact is missing valid bytecode.");
+    artifactPromise = (async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+      try {
+        const res = await fetch("/abi/SilentWillVault.artifact.json", {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`Could not load SilentWillVault artifact (HTTP ${res.status})`);
+        const data = await res.json();
+        if (!data?.abi || !data?.bytecode || !data.bytecode.startsWith("0x60")) {
+          throw new Error("Compiled SilentWillVault artifact is missing valid bytecode.");
+        }
+        return data;
+      } catch (err) {
+        if (err?.name === "AbortError") {
+          throw new Error("Timed out loading SilentWillVault artifact after 10s.");
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
       }
-      return data;
+    })().catch((err) => {
+      artifactPromise = null;
+      throw err;
     });
   }
   return artifactPromise;
+}
+
+function validateWeightsBps(weightsBps) {
+  if (!Array.isArray(weightsBps) || weightsBps.length !== 4) {
+    throw new Error("Exactly 4 split weights are required.");
+  }
+  return weightsBps.map((v, i) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 10000) {
+      throw new Error(`Invalid split percentage for Person ${i + 1}: must be between 0% and 100%.`);
+    }
+    return n;
+  });
 }
 
 async function getReadClient() {
@@ -371,9 +404,7 @@ export async function createEncryptedVault({
   if (guardianThreshold > cleanGuards.length) {
     throw new Error("Guardian threshold cannot exceed the number of guardians.");
   }
-  if (!Array.isArray(weightsBps) || weightsBps.length !== 4) {
-    throw new Error("Exactly 4 split weights are required.");
-  }
+  const cleanWeights = validateWeightsBps(weightsBps);
 
   let effectiveUnlockTime = Number(unlockTime || 0);
   if (Number(unlockDelaySeconds || 0) > 0) {
@@ -400,7 +431,7 @@ export async function createEncryptedVault({
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
-    values: weightsBps.map((v) => ({ value: Number(v), type: "euint16" })),
+    values: cleanWeights.map((v) => ({ value: v, type: "euint16" })),
   });
 
   onStage?.("Confirm createVault transaction in your wallet...");
@@ -516,12 +547,13 @@ export async function syncLiveTrust({
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
   const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
+  const cleanWeights = validateWeightsBps(weightsBps);
 
   onStage?.("Re-encrypting all 4 secret splits in your browser...");
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
-    values: weightsBps.map((v) => ({ value: Number(v), type: "euint16" })),
+    values: cleanWeights.map((v) => ({ value: v, type: "euint16" })),
   });
 
   onStage?.("Confirm unified syncTrust() in your wallet...");

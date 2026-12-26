@@ -80,6 +80,7 @@ const liveState = {
   chainId: 0,
   vaultAddress: "",
   vaultId: "1",
+  loadedVaultKey: "",
   vaultMeta: null,
   unlockTimer: null,
   proofTxs: [],
@@ -292,7 +293,7 @@ function animateDecryptText(el, finalText, isDenied = false) {
 // SVG Horological Ticks
 function buildDialTicks() {
   const g = $("dial-ticks");
-  g.innerHTML = "";
+  g.replaceChildren();
   const ns = "http://www.w3.org/2000/svg";
   for (let i = 0; i < 48; i++) {
     const angle = (i / 48) * Math.PI * 2;
@@ -361,7 +362,7 @@ function renderDial() {
 
   // 4 live radial allocation arcs (uses draft weights for instant preview!)
   const g = $("dial-alloc-arcs");
-  g.innerHTML = "";
+  g.replaceChildren();
   const ns = "http://www.w3.org/2000/svg";
   const radius = 102;
   const fullCirc = 2 * Math.PI * radius;
@@ -390,7 +391,7 @@ function renderDial() {
 
 function renderPresets() {
   const grid = $("preset-grid");
-  grid.innerHTML = "";
+  grid.replaceChildren();
   PRESETS.forEach((p, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -398,14 +399,26 @@ function renderPresets() {
     btn.setAttribute("role", "radio");
     btn.setAttribute("aria-checked", String(state.presetId === idx));
     btn.id = `preset-${p.key}`;
-    btn.innerHTML = `
-      <div class="preset-top">
-        <span class="preset-title">${p.title}</span>
-        <span class="radio-dot" aria-hidden="true"></span>
-      </div>
-      <p class="preset-desc">${p.desc}</p>
-      <span class="preset-meta">${p.meta}</span>
-    `;
+
+    const top = document.createElement("div");
+    top.className = "preset-top";
+    const title = document.createElement("span");
+    title.className = "preset-title";
+    title.textContent = p.title;
+    const dot = document.createElement("span");
+    dot.className = "radio-dot";
+    dot.setAttribute("aria-hidden", "true");
+    top.append(title, dot);
+
+    const desc = document.createElement("p");
+    desc.className = "preset-desc";
+    desc.textContent = p.desc;
+
+    const meta = document.createElement("span");
+    meta.className = "preset-meta";
+    meta.textContent = p.meta;
+
+    btn.append(top, desc, meta);
     btn.addEventListener("click", async () => {
       stopVetoTimer();
       state = await createInitialState(idx);
@@ -430,7 +443,7 @@ function renderStepper() {
   $("mob-action-total").textContent = formatMicroUSDC(state.amountMicro);
 
   const dots = $("step-dots");
-  dots.innerHTML = "";
+  dots.replaceChildren();
   STEP_META.forEach((s) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -526,7 +539,7 @@ function syncAllocationReadouts() {
   });
 
   const bEl = $("alloc-bar");
-  bEl.innerHTML = "";
+  bEl.replaceChildren();
   const dn = Math.max(TOTAL_BPS, vCheck.sum);
   state.draftWeightsBps.forEach((wv, idx) => {
     if (wv <= 0) return;
@@ -556,14 +569,16 @@ function renderAllocationUI() {
   $("hero-total").textContent = totalStr;
   $("vault-total-upfront").textContent = `Total locked: ${totalStr}`;
 
+  const locked = state.vaultState === "Activated" || state.vaultState === "Cancelled";
   // Sync recipient count pill state
   document.querySelectorAll("[data-story-recipients]").forEach((btn) => {
     btn.classList.toggle("is-active", Number(btn.dataset.storyRecipients) === storyRecipientCount);
+    btn.disabled = locked;
   });
 
   const { valid } = isWeightsSumValid(state.draftWeightsBps);
   const slotsWrap = $("slots-sliders");
-  slotsWrap.innerHTML = "";
+  slotsWrap.replaceChildren();
   const p = preset();
   const estShares = valid ? computeExactShares(state.amountMicro, state.draftWeightsBps) : null;
   let hiddenZeroCount = 0;
@@ -580,32 +595,48 @@ function renderAllocationUI() {
 
     const row = document.createElement("div");
     row.className = "slot-slider-row";
-    row.innerHTML = `
-      <div class="slot-slider-head">
-        <label class="slot-name-wrap" for="slot-range-${i}">
-          <span class="slot-swatch" style="background:${SLOT_COLORS[i]}" aria-hidden="true"></span>
-          <span>${slot.label}</span>
-        </label>
-        <span class="slot-pct tabular" id="slot-pct-${i}">${pct}%${estText}</span>
-      </div>
-      <div class="range-stage">
-        <div class="velocity-bubble tabular" id="slot-bubble-${i}" aria-hidden="true">${Math.round(state.draftWeightsBps[i] / 100)}%</div>
-        <input
-          type="range"
-          id="slot-range-${i}"
-          class="slot-range"
-          min="0"
-          max="10000"
-          step="100"
-          value="${state.draftWeightsBps[i]}"
-          ${state.vaultState === "Activated" || state.vaultState === "Cancelled" ? "disabled" : ""}
-        />
-      </div>
-    `;
+
+    const head = document.createElement("div");
+    head.className = "slot-slider-head";
+    const nameLabel = document.createElement("label");
+    nameLabel.className = "slot-name-wrap";
+    nameLabel.htmlFor = `slot-range-${i}`;
+    const swatch = document.createElement("span");
+    swatch.className = "slot-swatch";
+    swatch.style.background = SLOT_COLORS[i];
+    swatch.setAttribute("aria-hidden", "true");
+    const slotTitle = document.createElement("span");
+    slotTitle.textContent = slot.label;
+    nameLabel.append(swatch, slotTitle);
+
+    const pctSpan = document.createElement("span");
+    pctSpan.className = "slot-pct tabular";
+    pctSpan.id = `slot-pct-${i}`;
+    pctSpan.textContent = `${pct}%${estText}`;
+    head.append(nameLabel, pctSpan);
+
+    const stage = document.createElement("div");
+    stage.className = "range-stage";
+    const bubble = document.createElement("div");
+    bubble.className = "velocity-bubble tabular";
+    bubble.id = `slot-bubble-${i}`;
+    bubble.setAttribute("aria-hidden", "true");
+    bubble.textContent = `${Math.round(state.draftWeightsBps[i] / 100)}%`;
+
+    const range = document.createElement("input");
+    range.type = "range";
+    range.id = `slot-range-${i}`;
+    range.className = "slot-range";
+    range.min = "0";
+    range.max = "10000";
+    range.step = "100";
+    range.value = String(state.draftWeightsBps[i]);
+    range.disabled = locked;
+    stage.append(bubble, range);
+
+    row.append(head, stage);
 
     // Transition #9: Velocity Tilt floating bubble tracking drag speed
-    const range = row.querySelector("input");
-    const bubble = row.querySelector(".velocity-bubble");
     let lastVal = state.draftWeightsBps[i];
     let lastTs = performance.now();
     let settleTimer = null;
@@ -675,8 +706,8 @@ function renderAllocationUI() {
     } else {
       toggleZeroBtn.hidden = false;
       toggleZeroBtn.textContent = storyShowZeroSlots
-        ? `Hide extra 0% slots (${unusedSlots})`
-        : `Show hidden 0% slots (${hiddenZeroCount || unusedSlots})`;
+        ? `Hide unused 0% slots (${unusedSlots})`
+        : `Inspect ${hiddenZeroCount || unusedSlots} unused 0% slots ($0)`;
     }
   }
 
@@ -694,6 +725,7 @@ function renderGuardians() {
   const threshold = storyGuardianThreshold();
   document.querySelectorAll("[data-story-guardians]").forEach((btn) => {
     btn.classList.toggle("is-active", Number(btn.dataset.storyGuardians) === storyGuardianCount);
+    btn.disabled = state.vaultState !== "Active";
   });
 
   const boxLabel = $("guardian-box-label");
@@ -706,7 +738,7 @@ function renderGuardians() {
     if (boxLabel) boxLabel.textContent = "Scheduled timer unlock (0 guardians)";
     status.textContent = state.vaultState === "Activated" ? "Unlocked" : "Waiting for timer";
     grid.hidden = true;
-    grid.innerHTML = "";
+    grid.replaceChildren();
     if (timerBox) timerBox.hidden = false;
     if (timerBtn) timerBtn.disabled = state.vaultState !== "Active";
   } else {
@@ -717,7 +749,7 @@ function renderGuardians() {
     }
     status.textContent = `Round #${state.triggerEpoch} · ${state.approvals.length} of ${threshold} agreed`;
 
-    grid.innerHTML = "";
+    grid.replaceChildren();
     p.guardians.slice(0, storyGuardianCount).forEach((g, idx) => {
       const approved = state.approvals.includes(idx);
       const btn = document.createElement("button");
@@ -725,10 +757,12 @@ function renderGuardians() {
       btn.className = `guardian-btn${approved ? " is-approved" : ""}`;
       btn.disabled = state.vaultState !== "Active" || approved;
       btn.id = `guardian-btn-${idx}`;
-      btn.innerHTML = `
-        <span>${approved ? "✓ " : ""}${g.label}</span>
-        <span class="guardian-role">${approved ? `Agreed (R#${state.triggerEpoch})` : g.role}</span>
-      `;
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = `${approved ? "✓ " : ""}${g.label}`;
+      const roleSpan = document.createElement("span");
+      roleSpan.className = "guardian-role";
+      roleSpan.textContent = approved ? `Agreed (R#${state.triggerEpoch})` : g.role;
+      btn.append(nameSpan, roleSpan);
       btn.addEventListener("click", () => handleGuardianApprove(idx));
       grid.appendChild(btn);
     });
@@ -817,7 +851,7 @@ function renderRoleStrip({ instantPill = false } = {}) {
   // Reuse existing buttons when count matches so glide pill animates seamlessly!
   const existingBtns = strip.querySelectorAll(".role-pill");
   if (existingBtns.length !== ROLES.length) {
-    strip.innerHTML = "";
+    strip.replaceChildren();
     glidePill = document.createElement("span");
     glidePill.className = "glide-pill";
     glidePill.id = "role-strip-pill";
@@ -878,8 +912,21 @@ function renderLensPanels({ decryptAnim = false } = {}) {
   const dNote = $("priv-decrypt-note");
   const list = $("priv-slot-details");
   const audRow = $("auditor-action-row");
-  list.innerHTML = "";
+  list.replaceChildren();
   audRow.hidden = true;
+
+  const appendKvRow = (kText, vText, vClass) => {
+    const row = document.createElement("div");
+    row.className = "kv-row";
+    const key = document.createElement("span");
+    key.className = "kv-key";
+    key.textContent = kText;
+    const val = document.createElement("span");
+    val.className = vClass;
+    val.textContent = vText;
+    row.append(key, val);
+    list.appendChild(row);
+  };
 
   let valueText = "";
   let denied = false;
@@ -898,10 +945,7 @@ function renderLensPanels({ decryptAnim = false } = {}) {
     valueText = state.vaultState === "Cancelled" ? "$0.00 (Refunded)" : formatMicroUSDC(state.amountMicro);
     dNote.textContent = "Only you can see all 4 percentages and make quiet edits anytime.";
     state.weightsBps.forEach((w, i) => {
-      const row = document.createElement("div");
-      row.className = "kv-row";
-      row.innerHTML = `<span class="kv-key">${p.slots[i].label}</span><span class="kv-val tabular">${(w / 100).toFixed(2)}%</span>`;
-      list.appendChild(row);
+      appendKvRow(p.slots[i].label, `${(w / 100).toFixed(2)}%`, "kv-val tabular");
     });
   } else if (state.activeRole === "auditor") {
     eyebrow.textContent = "One-Receipt Proof";
@@ -916,10 +960,7 @@ function renderLensPanels({ decryptAnim = false } = {}) {
       dLabel.textContent = `Receipt Shared · ${p.slots[s].label}`;
       valueText = formatMicroUSDC(state.finalSharesMicro[s]);
       dNote.textContent = "The lawyer sees ONLY this single payout receipt. Everyone else's payout stays locked.";
-      const row = document.createElement("div");
-      row.className = "kv-row";
-      row.innerHTML = `<span class="kv-key">Other 3 People</span><span class="kv-val mono-dim">HIDDEN (Blocked)</span>`;
-      list.appendChild(row);
+      appendKvRow("Other 3 People", "HIDDEN (Blocked)", "kv-val mono-dim");
     }
   } else {
     const slotIdx = Number(state.activeRole.slice(4));
@@ -945,10 +986,7 @@ function renderLensPanels({ decryptAnim = false } = {}) {
             ? "Receipt Shared With Auditor ✓"
             : "Share Only My Receipt With Auditor";
       }
-      const row = document.createElement("div");
-      row.className = "kv-row";
-      row.innerHTML = `<span class="kv-key">Other 3 Envelopes</span><span class="kv-val mono-dim">HIDDEN (Blocked)</span>`;
-      list.appendChild(row);
+      appendKvRow("Other 3 Envelopes", "HIDDEN (Blocked)", "kv-val mono-dim");
     }
   }
 
@@ -967,7 +1005,7 @@ function renderRolesAndLenses({ decryptAnim = false, instantPill = false } = {})
 
 function renderEnvelopes(justOpenedIdx = -1) {
   const grid = $("envelopes-grid");
-  grid.innerHTML = "";
+  grid.replaceChildren();
   const p = preset();
   const showAll = state.activeRole === "grantor";
 
@@ -981,37 +1019,47 @@ function renderEnvelopes(justOpenedIdx = -1) {
     card.className = `envelope-card${claimed ? " is-claimed" : ""}${justOpenedIdx === i ? " just-opened" : ""}`;
     card.style.animationDelay = `${i * 45}ms`;
     const handle = state.receiptHandles[i] || state.shareHandles[i] || state.weightHandles[i];
-    card.innerHTML = `
-      <div class="envelope-top">
-        <span class="envelope-name">${slot.label}</span>
-        <span class="wax-seal">${claimed ? "OPENED" : state.vaultState === "Activated" ? "SEALED" : "LOCKED"}</span>
-      </div>
-      <div class="envelope-handle">${shortHex(handle, 8, 6)}</div>
-      <div class="envelope-payout${canSeePlain && val === 0n ? " is-zero" : ""}">
-        ${
-          canSeePlain
-            ? `${formatMicroUSDC(val)} ${val === 0n ? "(hidden $0)" : "cUSDC"}`
-            : claimed
-              ? "Opened · hidden from public"
-              : state.vaultState === "Activated"
-                ? "Ready to open"
-                : "Waits for emergency unlock"
-        }
-      </div>
-      <button type="button" class="envelope-claim-btn" id="env-claim-${i}" ${
-        state.vaultState !== "Activated" || claimed ? "disabled" : ""
-      }>
-        ${claimed ? "Opened ✓" : "Claim & Open Slot " + (i + 1)}
-      </button>
-    `;
-    card.querySelector("button").addEventListener("click", () => handleClaim(i));
+
+    const top = document.createElement("div");
+    top.className = "envelope-top";
+    const envName = document.createElement("span");
+    envName.className = "envelope-name";
+    envName.textContent = slot.label;
+    const waxSeal = document.createElement("span");
+    waxSeal.className = "wax-seal";
+    waxSeal.textContent = claimed ? "OPENED" : state.vaultState === "Activated" ? "SEALED" : "LOCKED";
+    top.append(envName, waxSeal);
+
+    const handleDiv = document.createElement("div");
+    handleDiv.className = "envelope-handle";
+    handleDiv.textContent = shortHex(handle, 8, 6);
+
+    const payoutDiv = document.createElement("div");
+    payoutDiv.className = `envelope-payout${canSeePlain && val === 0n ? " is-zero" : ""}`;
+    payoutDiv.textContent = canSeePlain
+      ? `${formatMicroUSDC(val)} ${val === 0n ? "(hidden $0)" : "cUSDC"}`
+      : claimed
+        ? "Opened · hidden from public"
+        : state.vaultState === "Activated"
+          ? "Ready to open"
+          : "Waits for emergency unlock";
+
+    const claimBtn = document.createElement("button");
+    claimBtn.type = "button";
+    claimBtn.className = "envelope-claim-btn";
+    claimBtn.id = `env-claim-${i}`;
+    claimBtn.disabled = state.vaultState !== "Activated" || claimed;
+    claimBtn.textContent = claimed ? "Opened ✓" : `Claim & Open Slot ${i + 1}`;
+    claimBtn.addEventListener("click", () => handleClaim(i));
+
+    card.append(top, handleDiv, payoutDiv, claimBtn);
     grid.appendChild(card);
   });
 }
 
 function renderLedger() {
   const list = $("ledger-list");
-  list.innerHTML = "";
+  list.replaceChildren();
   const q = ledgerFilter.trim().toLowerCase();
   const visible = q
     ? state.logs.filter(
@@ -1504,7 +1552,7 @@ const GUIDE_STEPS = [
     target: null,
     lane: "story",
     mobilePane: "controls",
-    svg: `<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></svg>`,
+    showLockIcon: true,
   },
   {
     badge: "Story Cards",
@@ -1728,7 +1776,36 @@ function initOnboardingGuide() {
       : `Welcome · 1 of ${GUIDE_STEPS.length}`;
     titleEl.textContent = item.title;
     bodyEl.textContent = item.body;
-    visualEl.innerHTML = item.svg || "";
+    visualEl.replaceChildren();
+    if (item.showLockIcon) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("width", "36");
+      svg.setAttribute("height", "36");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.7");
+
+      const rect = document.createElementNS(ns, "rect");
+      rect.setAttribute("x", "4");
+      rect.setAttribute("y", "11");
+      rect.setAttribute("width", "16");
+      rect.setAttribute("height", "10");
+      rect.setAttribute("rx", "2");
+
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M8 11V7a4 4 0 0 1 8 0v4");
+
+      const circle = document.createElementNS(ns, "circle");
+      circle.setAttribute("cx", "12");
+      circle.setAttribute("cy", "16");
+      circle.setAttribute("r", "1.4");
+      circle.setAttribute("fill", "currentColor");
+
+      svg.append(rect, path, circle);
+      visualEl.appendChild(svg);
+    }
 
     if (badgeEl) {
       if (item.badge) {
@@ -1749,7 +1826,7 @@ function initOnboardingGuide() {
       nextBtn.textContent = "Next";
     }
 
-    dotsEl.innerHTML = "";
+    dotsEl.replaceChildren();
     GUIDE_STEPS.forEach((_, idx) => {
       const dot = document.createElement("button");
       dot.type = "button";
@@ -2042,6 +2119,14 @@ function syncSetupCardUI() {
   }
 }
 
+function clearLiveDecryptedResults() {
+  const host = $("live-decrypted-results");
+  if (host) {
+    host.replaceChildren();
+    host.hidden = true;
+  }
+}
+
 function clearWalletDisplay(toastMsg = "") {
   resetZamaSession();
   if (liveState.unlockTimer) {
@@ -2050,11 +2135,14 @@ function clearWalletDisplay(toastMsg = "") {
   }
   liveState.account = "";
   liveState.chainId = 0;
+  liveState.loadedVaultKey = "";
   liveState.vaultMeta = null;
   liveState.lastBalances = null;
   liveState.decryptedCUsdc = null;
   liveState.setupExpanded = false;
+  clearLiveDecryptedResults();
 
+  if ($("live-step-manage")) $("live-step-manage").hidden = true;
   if ($("wallet-tbnb-out")) $("wallet-tbnb-out").textContent = "-";
   if ($("wallet-usdc-out")) $("wallet-usdc-out").textContent = "-";
   if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = "Hidden handle";
@@ -2112,14 +2200,19 @@ function switchMobilePane(pane) {
 // Lane 2: Testnet setup
 function renderZamaContracts() {
   const list = $("zama-contracts-list");
-  list.innerHTML = "";
+  list.replaceChildren();
   ZAMA_BSC_TESTNET.forEach((c) => {
     const row = document.createElement("div");
     row.className = "kv-row";
-    row.innerHTML = `
-      <span class="kv-key">${c.label}</span>
-      <button type="button" class="handle-copy" data-copy="${c.address}">${shortHex(c.address, 8, 6)}</button>
-    `;
+    const key = document.createElement("span");
+    key.className = "kv-key";
+    key.textContent = c.label;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "handle-copy";
+    btn.dataset.copy = c.address;
+    btn.textContent = shortHex(c.address, 8, 6);
+    row.append(key, btn);
     list.appendChild(row);
   });
 }
@@ -2145,8 +2238,10 @@ async function loadProofJson() {
     row.append(key, valueEl);
     return row;
   };
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch("/proof.json");
+    const res = await fetch("/proof.json", { signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     proofData = await res.json();
     list.textContent = "";
@@ -2198,6 +2293,8 @@ async function loadProofJson() {
     errSpan.className = "kv-val mono-dim";
     errSpan.textContent = "Could not load proof.json";
     list.appendChild(makeRow("Status", errSpan));
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -2234,6 +2331,7 @@ function bindEvents() {
   };
   document.querySelectorAll("[data-story-recipients]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (state.vaultState === "Activated" || state.vaultState === "Cancelled") return;
       const count = Math.max(1, Math.min(4, Number(btn.dataset.storyRecipients) || 2));
       storyRecipientCount = count;
       const next = [...state.draftWeightsBps];
@@ -2258,6 +2356,7 @@ function bindEvents() {
   // Story Mode: Guardian count picker ([0][1][2][3])
   document.querySelectorAll("[data-story-guardians]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (state.vaultState !== "Active") return;
       const count = Math.max(0, Math.min(3, Number(btn.dataset.storyGuardians)));
       storyGuardianCount = count;
       state.approvals = state.approvals.filter((idx) => idx < count);
@@ -2323,6 +2422,9 @@ function bindEvents() {
     "0x000000000000000000000000000000000000Dea5",
     "0x000000000000000000000000000000000000dEA6",
   ];
+
+  const isBurnPlaceholder = (addr) =>
+    ZERO_PLACEHOLDERS.some((p) => p.toLowerCase() === String(addr || "").trim().toLowerCase());
 
   const DEFAULT_LIVE_PCTS = {
     1: [100, 0, 0, 0],
@@ -2430,14 +2532,18 @@ function bindEvents() {
     return [0, 1, 2, 3].map((i) => {
       if (i >= liveState.recipientCount) return 0;
       const num = Number($(`live-pct-${i}`)?.value ?? 0);
-      return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
+      return Number.isFinite(num) ? Math.min(10000, Math.max(0, Math.round(num * 100))) : 0;
     });
   };
 
   const getEditLiveWeightsBps = () => {
+    const bens = liveState.vaultMeta?.beneficiaries || [];
     return [0, 1, 2, 3].map((i) => {
-      const num = Number($(`live-edit-pct-${i}`)?.value ?? 0);
-      return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
+      const inp = $(`live-edit-pct-${i}`);
+      if (inp?.disabled) return 0;
+      if (bens[i] && isBurnPlaceholder(bens[i])) return 0;
+      const num = Number(inp?.value ?? 0);
+      return Number.isFinite(num) ? Math.min(10000, Math.max(0, Math.round(num * 100))) : 0;
     });
   };
 
@@ -2462,6 +2568,24 @@ function bindEvents() {
   };
 
   const renderZeroSlotsDrawer = () => {
+    const demoNote = $("live-demo-addr-note");
+    if (demoNote) {
+      const demoSlots = [];
+      for (let i = 0; i < liveState.recipientCount; i++) {
+        const val = $(`live-ben-${i}`)?.value.trim() || "";
+        if (val && isBurnPlaceholder(val)) {
+          demoSlots.push(`Person ${i + 1}`);
+        }
+      }
+      if (demoSlots.length > 0) {
+        demoNote.hidden = false;
+        demoNote.textContent = `Tip: ${demoSlots.join(", ")} currently uses a demo test address for quick solo testing. Replace it with a real second wallet if testing 2-wallet claims.`;
+      } else {
+        demoNote.hidden = true;
+        demoNote.textContent = "";
+      }
+    }
+
     const drawer = $("live-zero-slots-drawer");
     const summary = $("live-zero-slots-summary");
     const list = $("live-zero-slots-list");
@@ -2472,7 +2596,7 @@ function bindEvents() {
       return;
     }
     drawer.hidden = false;
-    summary.textContent = `Hidden 0% privacy slots (${unusedCount} auto-padded)`;
+    summary.textContent = `Why 4 slots? ${unusedCount} unused ${unusedCount === 1 ? "slot stays" : "slots stay"} at 0% ($0 payout)`;
     list.textContent = "";
 
     const used = new Set();
@@ -2487,10 +2611,10 @@ function bindEvents() {
       row.className = "kv-row";
       const k = document.createElement("span");
       k.className = "kv-key";
-      k.textContent = `Hidden Slot ${slot + 1}`;
+      k.textContent = `Unused Privacy Slot ${slot + 1}`;
       const v = document.createElement("span");
       v.className = "kv-val mono-dim";
-      v.textContent = `${shortHex(placeholder, 8, 6)} · 0%`;
+      v.textContent = "0% ($0.00) · privacy pad";
       row.append(k, v);
       list.appendChild(row);
     }
@@ -2621,6 +2745,11 @@ function bindEvents() {
   };
 
   const renderLiveVaultMeta = (meta) => {
+    const nextKey = `${String(meta.vaultAddress || "").toLowerCase()}:${meta.vaultId}`;
+    const vaultChanged = liveState.loadedVaultKey !== nextKey;
+    liveState.loadedVaultKey = nextKey;
+    if (vaultChanged) clearLiveDecryptedResults();
+
     liveState.vaultMeta = meta;
     liveState.vaultId = meta.vaultId;
     if ($("live-step-manage")) $("live-step-manage").hidden = false;
@@ -2658,13 +2787,48 @@ function bindEvents() {
       $("live-finish-deposit-bar").hidden = !(principalEmpty && meta.stateCode === 0 && meta.viewerIsGrantor);
     }
 
+    const editDrawer = $("live-edit-split-drawer");
+    if (editDrawer) {
+      editDrawer.hidden = !(meta.viewerIsGrantor && (meta.stateCode === 0 || meta.stateCode === 1));
+    }
+    const realIndices = [];
+    for (let i = 0; i < 4; i++) {
+      const ben = meta.beneficiaries?.[i] || "";
+      const padded = isBurnPlaceholder(ben);
+      const row = $(`live-edit-row-${i}`);
+      const label = $(`live-edit-label-${i}`);
+      const inp = $(`live-edit-pct-${i}`);
+      if (row) row.hidden = padded;
+      if (inp) {
+        inp.disabled = padded;
+        if (padded) inp.value = "0";
+      }
+      if (!padded) {
+        realIndices.push(i);
+        if (label) label.textContent = `Person ${i + 1} (${shortHex(ben, 6, 4)})`;
+      }
+    }
+    if (vaultChanged && realIndices.length > 0) {
+      const currentSum = getEditLiveWeightsBps().reduce((a, b) => a + b, 0);
+      if (currentSum !== 10000) {
+        const defaults = DEFAULT_LIVE_PCTS[realIndices.length] || [100, 0, 0, 0];
+        realIndices.forEach((slotIdx, pos) => {
+          const inp = $(`live-edit-pct-${slotIdx}`);
+          if (inp) inp.value = String(defaults[pos] ?? 0);
+        });
+      }
+    }
+    updateLiveEditSplitSum();
+
     const updateCountdown = () => {
       const nowSec = Math.floor(Date.now() / 1000);
       const vetoElapsed = meta.stateCode === 1 && nowSec >= meta.triggerInitiatedAt + meta.vetoWindow;
       const unlockReached = meta.stateCode === 0 && meta.unlockTime > 0 && nowSec >= meta.unlockTime;
 
       if ($("live-meta-unlock")) {
-        if (meta.stateCode === 2) {
+        if (meta.stateCode === 3) {
+          $("live-meta-unlock").textContent = "Cancelled (principal refunded to owner)";
+        } else if (meta.stateCode === 2) {
           $("live-meta-unlock").textContent = "Unlocked and ready for private claims";
         } else if (meta.stateCode === 1) {
           const left = Math.max(0, meta.triggerInitiatedAt + meta.vetoWindow - nowSec);
@@ -2842,6 +3006,7 @@ function bindEvents() {
     window.ethereum.on("accountsChanged", (accounts) => {
       resetZamaSession();
       liveState.decryptedCUsdc = null;
+      clearLiveDecryptedResults();
       if (!accounts || accounts.length === 0) {
         clearWalletDisplay("Wallet disconnected");
       } else {
@@ -2850,7 +3015,12 @@ function bindEvents() {
         if ($("live-g0") && !$("live-g0").value.trim()) $("live-g0").value = accounts[0];
         syncHeaderWalletUI();
         renderZeroSlotsDrawer();
-        if (liveState.chainId === BSC_TESTNET.chainIdDec) refreshLiveBalances();
+        if (liveState.chainId === BSC_TESTNET.chainIdDec) {
+          refreshLiveBalances();
+          if (liveState.vaultId && liveState.vaultAddress) {
+            refreshLiveVaultMeta().catch(() => {});
+          }
+        }
       }
     });
     window.ethereum.on("chainChanged", (chainHex) => {
@@ -2949,9 +3119,10 @@ function bindEvents() {
       const targetHuman = String(liveState.prepAmount || "500");
       const targetRaw = BigInt(Math.round(Number(targetHuman))) * 1_000_000n;
       const hasCUsdc = !/^0x0+$/.test(bal.cUsdcHandle);
-      const needMint = bal.usdcRaw < targetRaw;
       const needOp = Boolean(liveState.vaultAddress) && !bal.isOperator;
-      const needShield = !hasCUsdc || (!needMint && !needOp);
+      const wantTopUp = !hasCUsdc || !needOp;
+      const needMint = wantTopUp && bal.usdcRaw < targetRaw;
+      const needShield = wantTopUp;
 
       const stepsDone = [];
       if (needMint) {
@@ -3041,7 +3212,12 @@ function bindEvents() {
       const beneficiaries = buildLiveBeneficiaries();
       const weightsBps = getDraftLiveWeightsBps();
       const depositAmt = $("live-deposit-amount")?.value || "100";
-      if (weightsBps.reduce((a, b) => a + b, 0) !== 10000) {
+      const depositNum = Number(depositAmt);
+      if (!Number.isFinite(depositNum) || depositNum <= 0) {
+        throw new Error("Enter a positive dollar amount to lock.");
+      }
+      const splitIsValid = weightsBps.reduce((a, b) => a + b, 0) === 10000;
+      if (!splitIsValid) {
         showToast("Split does not equal 100%: contract will safely default to [100%, 0%, 0%, 0%].");
       }
 
@@ -3086,15 +3262,18 @@ function bindEvents() {
 
       createdVaultId = created.vaultId;
       liveState.vaultId = created.vaultId;
+      liveState.loadedVaultKey = `${vaultAddr.toLowerCase()}:${created.vaultId}`;
+      clearLiveDecryptedResults();
       if ($("live-vault-id")) $("live-vault-id").value = created.vaultId;
+      const effectiveBps = splitIsValid ? weightsBps : [10000, 0, 0, 0];
       for (let i = 0; i < 4; i++) {
-        if ($(`live-edit-pct-${i}`)) $(`live-edit-pct-${i}`).value = String(weightsBps[i] / 100);
+        if ($(`live-edit-pct-${i}`)) $(`live-edit-pct-${i}`).value = String(effectiveBps[i] / 100);
       }
       updateLiveEditSplitSum();
       pushLiveProof(
         `createVault #${created.vaultId}`,
         created.txHash,
-        `Encrypted 4 slots (${weightsBps.map((w) => `${w / 100}%`).join(" / ")})`
+        `Encrypted 4 slots (${effectiveBps.map((w) => `${w / 100}%`).join(" / ")})`
       );
       if ($("live-step-manage")) $("live-step-manage").hidden = false;
       if ($("live-manage-title")) $("live-manage-title").textContent = `3. Vault #${created.vaultId}`;
@@ -3200,6 +3379,12 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const weightsBps = getEditLiveWeightsBps();
+      const bens = liveState.vaultMeta?.beneficiaries || [];
+      for (let i = 0; i < 4; i++) {
+        if (bens[i] && isBurnPlaceholder(bens[i]) && weightsBps[i] > 0) {
+          throw new Error(`Unused privacy slot ${i + 1} is locked at 0% and cannot receive funds.`);
+        }
+      }
       const res = await syncLiveTrust({
         walletAddress: acct,
         vaultAddress: vaultAddr,
@@ -3207,6 +3392,7 @@ function bindEvents() {
         weightsBps,
         onStage: (msg) => setLiveProgress("live-manage-progress", msg),
       });
+      clearLiveDecryptedResults();
       pushLiveProof(`syncTrust #${vaultId}`, res.txHash, "4 re-encrypted slots (identical public event)");
       showToast(`Secret split saved on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
@@ -3232,6 +3418,7 @@ function bindEvents() {
         weightsBps: [0, 0, 0, 0],
         onStage: (msg) => setLiveProgress("live-manage-progress", msg),
       });
+      clearLiveDecryptedResults();
       pushLiveProof(`veto via syncTrust #${vaultId}`, res.txHash, "Trigger cancelled, splits preserved");
       showToast(`Emergency unlock cancelled on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
@@ -3270,6 +3457,7 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const res = await activateLiveVault({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
+      clearLiveDecryptedResults();
       pushLiveProof(`activateVault #${vaultId}`, res.txHash, "Homomorphic shares finalized");
       showToast(`Vault #${vaultId} unlocked! Claims are ready.`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
@@ -3289,6 +3477,7 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const res = await claimLiveShare({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
+      clearLiveDecryptedResults();
       pushLiveProof(`claim #${vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
       showToast("Claim confirmed! Tap Reveal My Private Values to read it.");
       await refreshLiveBalances();

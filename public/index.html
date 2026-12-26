@@ -767,10 +767,12 @@
             </div>
           </div>
 
+          <p class="field-help live-demo-note" id="live-demo-addr-note" hidden></p>
+
           <details class="clean-drawer live-mt-sm" id="live-zero-slots-drawer">
-            <summary id="live-zero-slots-summary">Hidden 0% privacy slots (2 auto-padded)</summary>
+            <summary id="live-zero-slots-summary">Why 4 slots? 2 unused slots stay at 0% ($0 payout)</summary>
             <div class="clean-drawer-body">
-              <p class="field-help">Every safe keeps 4 encrypted slots onchain so outsiders cannot tell how many real people are included. Unused slots stay silently at 0%.</p>
+              <p class="field-help">Every safe keeps 4 encrypted slots onchain so outsiders cannot count how many real people you chose. Unused slots stay locked at 0% ($0.00): 100% of your safe goes strictly to your chosen people.</p>
               <div class="kv-list" id="live-zero-slots-list"></div>
             </div>
           </details>
@@ -904,33 +906,33 @@
             <summary>Quietly change secret percentages</summary>
             <div class="clean-drawer-body">
               <div class="live-smart-head">
-                <p class="field-help">Updates all 4 encrypted slots onchain with an identical public footprint (for example, quietly cut someone to 0%).</p>
+                <p class="field-help">Updates all 4 encrypted slots onchain with an identical public footprint. Unused privacy slots stay permanently locked at 0% so funds can never be sent to them.</p>
                 <span class="live-pill tabular" id="live-edit-sum-pill">Total: 100%</span>
               </div>
               <div class="live-slots-grid">
-                <div class="live-split-row">
-                  <span class="field-label">Person 1</span>
+                <div class="live-split-row" id="live-edit-row-0">
+                  <span class="field-label" id="live-edit-label-0">Person 1</span>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Edit person 1 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
-                <div class="live-split-row">
-                  <span class="field-label">Person 2</span>
+                <div class="live-split-row" id="live-edit-row-1">
+                  <span class="field-label" id="live-edit-label-1">Person 2</span>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-1" class="text-input tabular live-pct-input" value="30" min="0" max="100" step="0.01" aria-label="Edit person 2 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
-                <div class="live-split-row">
-                  <span class="field-label">Person 3</span>
+                <div class="live-split-row" id="live-edit-row-2">
+                  <span class="field-label" id="live-edit-label-2">Person 3</span>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-2" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 3 percentage" />
                     <span class="live-unit">%</span>
                   </div>
                 </div>
-                <div class="live-split-row">
-                  <span class="field-label">Person 4</span>
+                <div class="live-split-row" id="live-edit-row-3">
+                  <span class="field-label" id="live-edit-label-3">Person 4</span>
                   <div class="inline-form">
                     <input type="number" id="live-edit-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 4 percentage" />
                     <span class="live-unit">%</span>

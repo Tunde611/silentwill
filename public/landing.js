@@ -11,6 +11,10 @@ function sanitizeUrlWalletParams() {
         dirty = true;
       }
     }
+    if (/^#?0x[a-fA-F0-9]{40}$/.test(url.hash)) {
+      url.hash = "";
+      dirty = true;
+    }
     if (dirty) {
       window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
     }
