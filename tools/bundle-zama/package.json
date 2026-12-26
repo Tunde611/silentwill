@@ -1,0 +1,16 @@
+{
+  "name": "silentwill-zama-bundler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@zama-fhe/sdk": "^3.9.2",
+    "viem": "^2.23.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

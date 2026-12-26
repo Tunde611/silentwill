@@ -1,0 +1,23 @@
+{
+  "name": "silentwill-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:bscTestnet": "node scripts/deploy-bsc-testnet.mjs"
+  },
+  "dependencies": {
+    "@fhevm/solidity": "^0.14.9"
+  },
+  "devDependencies": {
+    "@fhevm/hardhat-plugin-v3": "^0.14.1",
+    "@nomicfoundation/hardhat-node-test-runner": "^3.0.0",
+    "@nomicfoundation/hardhat-viem": "^3.0.0",
+    "hardhat": "^3.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "viem": "^2.23.0"
+  }
+}

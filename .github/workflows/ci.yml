@@ -1,0 +1,74 @@
+name: SilentWill CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-invariant-and-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/silentwill.spec.mjs
+      - run: node --check server.js
+      - run: node --check public/app.js
+      - run: node --check public/js/fhe-engine.js
+      - run: node --check public/js/bsc-testnet.js
+      - run: if [ -f public/landing.js ]; then node --check public/landing.js; fi
+      - run: if [ -f public/js/zama-live.js ]; then node --check public/js/zama-live.js; fi
+
+  fhevm-contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run compile
+      - run: npm test
+      - name: Extract SilentWillVault compiled artifact
+        run: |
+          mkdir -p artifact-out
+          node -e '
+            const fs = require("fs");
+            const src = JSON.parse(fs.readFileSync("artifacts/contracts/SilentWillVault.sol/SilentWillVault.json", "utf8"));
+            if (!src.bytecode || !src.bytecode.startsWith("0x60") || src.bytecode.length < 1000) {
+              throw new Error("Invalid SilentWillVault bytecode length: " + (src.bytecode?.length || 0));
+            }
+            const out = { contractName: src.contractName, sourceName: src.sourceName, abi: src.abi, bytecode: src.bytecode };
+            fs.writeFileSync("artifact-out/SilentWillVault.artifact.json", JSON.stringify(out, null, 2));
+            console.log("Extracted SilentWillVault artifact, bytecode chars:", src.bytecode.length, "abi items:", src.abi.length);
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: silentwill-contract-artifact
+          path: contracts/artifact-out/SilentWillVault.artifact.json
+          if-no-files-found: error
+
+  bundle-zama-browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/bundle-zama
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: node --check dist/zama-sdk.bundle.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zama-browser-bundle
+          path: tools/bundle-zama/dist/
+          if-no-files-found: error

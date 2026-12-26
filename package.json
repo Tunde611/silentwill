@@ -1,0 +1,14 @@
+{
+  "name": "silentwill",
+  "version": "1.0.0",
+  "description": "Confidential Programmable Trusts and Emergency Recovery on BNB Chain using Zama FHEVM and ERC-7984",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/silentwill.spec.mjs"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=22"
+  }
+}

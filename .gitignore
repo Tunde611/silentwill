@@ -1,0 +1,36 @@
+# Dependencies & build outputs
+node_modules/
+contracts/node_modules/
+contracts/cache/
+contracts/artifacts/
+contracts/typechain-types/
+contracts/artifact-out/
+tools/*/node_modules/
+tools/*/dist/
+coverage/
+.turbo/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Home directory / VM files (workspace is /home/antigravity)
+.android/
+.bash_logout
+.bashrc
+.cache/
+.config/
+.firebaserc
+.gemini/
+.gitconfig
+.gradle/
+.local/
+.npm/
+.profile
+upload/
+
+# OS & logs
+.DS_Store
+*.log

@@ -1,0 +1,359 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [
+      { "name": "tokenAddress", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  { "type": "error", "name": "AlreadyApprovedEpoch", "inputs": [{ "name": "epoch", "type": "uint32" }] },
+  { "type": "error", "name": "AlreadyClaimed", "inputs": [{ "name": "vaultId", "type": "uint256" }, { "name": "slotIndex", "type": "uint8" }] },
+  { "type": "error", "name": "InvalidBeneficiaries", "inputs": [] },
+  { "type": "error", "name": "InvalidGuardians", "inputs": [] },
+  { "type": "error", "name": "InvalidState", "inputs": [{ "name": "current", "type": "uint8" }] },
+  { "type": "error", "name": "MissingReleasePath", "inputs": [] },
+  { "type": "error", "name": "NotBeneficiary", "inputs": [{ "name": "vaultId", "type": "uint256" }] },
+  { "type": "error", "name": "NotGrantor", "inputs": [{ "name": "vaultId", "type": "uint256" }] },
+  { "type": "error", "name": "NotGuardian", "inputs": [{ "name": "vaultId", "type": "uint256" }] },
+  { "type": "error", "name": "TriggerNotReady", "inputs": [] },
+  { "type": "error", "name": "VaultNotFound", "inputs": [{ "name": "vaultId", "type": "uint256" }] },
+  {
+    "type": "event",
+    "name": "AuditorUpdated",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "auditor", "type": "address", "indexed": true }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ReceiptSharedWithAuditor",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "slotIndex", "type": "uint8", "indexed": true },
+      { "name": "auditor", "type": "address", "indexed": true }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ShareClaimed",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "beneficiary", "type": "address", "indexed": true },
+      { "name": "slotIndex", "type": "uint8", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TriggerApprovalRecorded",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "triggerEpoch", "type": "uint32", "indexed": true },
+      { "name": "approvalCount", "type": "uint8", "indexed": false },
+      { "name": "threshold", "type": "uint8", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TriggerPendingStarted",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "triggerEpoch", "type": "uint32", "indexed": true },
+      { "name": "triggerInitiatedAt", "type": "uint64", "indexed": false },
+      { "name": "executableAt", "type": "uint64", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TrustSynced",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "syncCount", "type": "uint32", "indexed": false },
+      { "name": "timestamp", "type": "uint64", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "VaultActivated",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "timestamp", "type": "uint64", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "VaultCancelled",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "grantor", "type": "address", "indexed": true },
+      { "name": "timestamp", "type": "uint64", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "VaultCreated",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "grantor", "type": "address", "indexed": true },
+      { "name": "presetType", "type": "uint8", "indexed": false },
+      { "name": "unlockTime", "type": "uint64", "indexed": false },
+      { "name": "inactivityPeriod", "type": "uint64", "indexed": false },
+      { "name": "vetoWindow", "type": "uint64", "indexed": false },
+      { "name": "guardianThreshold", "type": "uint8", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "VaultFunded",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256", "indexed": true },
+      { "name": "grantor", "type": "address", "indexed": true },
+      { "name": "timestamp", "type": "uint64", "indexed": false }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "function",
+    "name": "MAX_GUARDIANS",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "uint256" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_SLOTS",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "uint256" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "TOTAL_BPS",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "uint16" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "activateVault",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approveTrigger",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "cancelAndReclaim",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "claim",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "createVault",
+    "inputs": [
+      { "name": "presetType", "type": "uint8" },
+      { "name": "beneficiaries", "type": "address[4]" },
+      { "name": "guardians", "type": "address[]" },
+      { "name": "guardianThreshold", "type": "uint8" },
+      { "name": "unlockTime", "type": "uint64" },
+      { "name": "inactivityPeriod", "type": "uint64" },
+      { "name": "vetoWindow", "type": "uint64" },
+      { "name": "encWeights", "type": "bytes32[4]" },
+      { "name": "weightsProof", "type": "bytes" }
+    ],
+    "outputs": [{ "name": "vaultId", "type": "uint256" }],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "deposit",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "encAmount", "type": "bytes32" },
+      { "name": "inputProof", "type": "bytes" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getClaimedReceipt",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "slotIndex", "type": "uint8" }
+    ],
+    "outputs": [{ "name": "", "type": "bytes32" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEncryptedPrincipal",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [{ "name": "", "type": "bytes32" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEncryptedShare",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "slotIndex", "type": "uint8" }
+    ],
+    "outputs": [{ "name": "", "type": "bytes32" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEncryptedWeight",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "slotIndex", "type": "uint8" }
+    ],
+    "outputs": [{ "name": "", "type": "bytes32" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getSlotOf",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "account", "type": "address" }
+    ],
+    "outputs": [
+      { "name": "found", "type": "bool" },
+      { "name": "slotIndex", "type": "uint8" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getVaultMeta",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [
+      { "name": "grantor", "type": "address" },
+      { "name": "auditor", "type": "address" },
+      { "name": "presetType", "type": "uint8" },
+      { "name": "state", "type": "uint8" },
+      { "name": "createdAt", "type": "uint64" },
+      { "name": "lastHeartbeat", "type": "uint64" },
+      { "name": "unlockTime", "type": "uint64" },
+      { "name": "inactivityPeriod", "type": "uint64" },
+      { "name": "vetoWindow", "type": "uint64" },
+      { "name": "triggerInitiatedAt", "type": "uint64" },
+      { "name": "guardianThreshold", "type": "uint8" },
+      { "name": "guardianCount", "type": "uint8" },
+      { "name": "triggerApprovals", "type": "uint8" },
+      { "name": "triggerEpoch", "type": "uint32" },
+      { "name": "syncCount", "type": "uint32" },
+      { "name": "beneficiaries", "type": "address[4]" },
+      { "name": "guardians", "type": "address[3]" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "grantReceiptToAuditor",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "auditor", "type": "address" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "hasGuardianApproved",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "epoch", "type": "uint32" },
+      { "name": "guardian", "type": "address" }
+    ],
+    "outputs": [{ "name": "", "type": "bool" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "hasSlotClaimed",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "slotIndex", "type": "uint8" }
+    ],
+    "outputs": [{ "name": "", "type": "bool" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "initiateInactivityTrigger",
+    "inputs": [{ "name": "vaultId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "isGuardian",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "account", "type": "address" }
+    ],
+    "outputs": [{ "name": "", "type": "bool" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "nextVaultId",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "uint256" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setAuditor",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "auditor", "type": "address" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "syncTrust",
+    "inputs": [
+      { "name": "vaultId", "type": "uint256" },
+      { "name": "encWeights", "type": "bytes32[4]" },
+      { "name": "weightsProof", "type": "bytes" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "token",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "address" }],
+    "stateMutability": "view"
+  }
+]

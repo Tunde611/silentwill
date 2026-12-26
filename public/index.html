@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F1217" />
+  <title>SilentWill — Confidential Programmable Trusts on BNB Chain</title>
+  <meta
+    name="description"
+    content="Lock encrypted stablecoins on BNB Chain, update secret beneficiary splits silently with zero drama, and release funds via trusted guardians or scheduled unlocks powered by Zama FHE."
+  />
+  <link rel="canonical" href="https://silentwill-824579265340.europe-west2.run.app/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SilentWill" />
+  <meta property="og:title" content="SilentWill — Confidential Programmable Trusts on BNB Chain" />
+  <meta
+    property="og:description"
+    content="Lock encrypted stablecoins on BNB Chain, update secret splits silently with zero family drama, and release funds via trusted guardians or scheduled unlocks."
+  />
+  <meta property="og:url" content="https://silentwill-824579265340.europe-west2.run.app/" />
+  <meta property="og:image" content="https://silentwill-824579265340.europe-west2.run.app/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SilentWill — Private programmable trusts with hidden balances and 4 sealed envelopes on BNB Chain" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SilentWill — Confidential Programmable Trusts on BNB Chain" />
+  <meta
+    name="twitter:description"
+    content="Lock encrypted stablecoins on BNB Chain, update secret splits silently with zero family drama, and release funds via trusted guardians or scheduled unlocks."
+  />
+  <meta name="twitter:image" content="https://silentwill-824579265340.europe-west2.run.app/og-preview.png" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F1217'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23D1A954' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23D1A954'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="grain-layer" aria-hidden="true"></div>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" id="app-header">
+      <div class="topbar-inner">
+        <a class="brand" href="#story" id="brand-home" aria-label="SilentWill Home">
+          <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.45" />
+            <circle cx="16" cy="16" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M16 4v4M16 24v4M4 16h4M24 16h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            <circle cx="16" cy="16" r="2.7" fill="currentColor" />
+          </svg>
+          <span class="brand-name">SilentWill</span>
+        </a>
+
+        <nav class="desktop-nav" id="desktop-nav" aria-label="Primary views">
+          <span class="glide-pill" id="desktop-nav-pill" aria-hidden="true"></span>
+          <button type="button" class="nav-tab is-active" data-lane="story" id="nav-story">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" stroke-linecap="round" />
+            </svg>
+            <span>Vault Story</span>
+          </button>
+          <button type="button" class="nav-tab" data-lane="testnet" id="nav-testnet">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" stroke-linejoin="round" />
+              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" stroke-linejoin="round" />
+            </svg>
+            <span>BSC Testnet</span>
+          </button>
+          <button type="button" class="nav-tab" data-lane="security" id="nav-security">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" stroke-linejoin="round" />
+              <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Security &amp; Proof</span>
+          </button>
+        </nav>
+
+        <div class="header-meta">
+          <button type="button" class="guide-trigger-btn" id="btn-open-guide" aria-label="Open beginner walkthrough">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.5a2.6 2.6 0 0 1 5 1c0 1.6-2.5 2-2.5 3.5M12 17.2h.01" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Guide</span>
+          </button>
+          <span class="network-label">BNB Testnet · 97</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-container">
+      <!-- LANE 1: INTERACTIVE STORY MODE -->
+      <section class="lane-panel is-active" id="lane-story" aria-labelledby="hero-title">
+        <div class="hero-band">
+          <div class="hero-copy">
+            <h1 class="hero-title" id="hero-title">
+              Private trusts that leave <em>zero</em> family drama onchain.
+            </h1>
+            <p class="hero-subtitle">
+              Normal blockchains expose your savings, every heir's percentage, and every edit you make. SilentWill works like a locked digital safe powered by Zama encryption — routine check-ins look identical to quiet percentage edits, and each recipient only unlocks their own sealed envelope.
+            </p>
+            <div class="hero-facts" role="list">
+              <div class="fact-item" role="listitem">
+                <span class="fact-value tabular" id="hero-total">$10,000.00</span>
+                <span class="fact-label">Safe Pretend Demo Vault</span>
+              </div>
+              <div class="fact-item" role="listitem">
+                <span class="fact-value tabular">4 Slots</span>
+                <span class="fact-label">Fixed Sealed Envelopes</span>
+              </div>
+              <div class="fact-item" role="listitem">
+                <span class="fact-value tabular">0 Dust</span>
+                <span class="fact-label">100% Exact Payout Math</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Signature Interactive Horological Vault Dial -->
+          <div class="dial-stage" aria-label="Live encrypted vault dial">
+            <div class="dial-wrap" id="vault-dial-wrap" data-state="Active">
+              <svg class="vault-dial" id="vault-dial-svg" viewBox="0 0 320 320" role="img" aria-label="Interactive encrypted trust allocation dial">
+                <defs>
+                  <radialGradient id="dialCoreGrad" cx="50%" cy="38%" r="62%">
+                    <stop offset="0%" stop-color="#222733" />
+                    <stop offset="100%" stop-color="#11141A" />
+                  </radialGradient>
+                  <clipPath id="dialCoreClip">
+                    <circle cx="160" cy="160" r="78" />
+                  </clipPath>
+                </defs>
+                <!-- Outer graduated bezel -->
+                <circle cx="160" cy="160" r="148" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+                <g class="dial-ticks" id="dial-ticks"></g>
+                <!-- Rotating horological ring -->
+                <g class="dial-outer-ring" id="dial-outer-ring">
+                  <circle cx="160" cy="160" r="129" fill="none" stroke="rgba(209,169,84,0.28)" stroke-width="1.25" stroke-dasharray="6 10" />
+                  <circle cx="160" cy="31" r="3" fill="#D1A954" />
+                  <circle cx="160" cy="289" r="2.2" fill="rgba(209,169,84,0.65)" />
+                </g>
+                <!-- Live pulse wave triggered on syncTrust() -->
+                <circle class="dial-pulse-ring" id="dial-pulse-ring" cx="160" cy="160" r="98" fill="none" stroke="#36AA80" stroke-width="2" opacity="0" />
+                <!-- Veto countdown track -->
+                <circle cx="160" cy="160" r="118" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="3" />
+                <circle
+                  id="dial-veto-arc"
+                  cx="160" cy="160" r="118"
+                  fill="none"
+                  stroke="#DF4A3A"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-dasharray="741.4"
+                  stroke-dashoffset="741.4"
+                  transform="rotate(-90 160 160)"
+                />
+                <!-- 4 live encrypted allocation arcs -->
+                <g id="dial-alloc-arcs" transform="rotate(-90 160 160)"></g>
+                <!-- Vault core face -->
+                <circle cx="160" cy="160" r="80" fill="url(#dialCoreGrad)" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+                <!-- Transition #10: Liquid Vault fill that rises, sloshes, and settles -->
+                <g clip-path="url(#dialCoreClip)" aria-hidden="true">
+                  <g class="dial-liquid-level" id="dial-liquid-level" style="transform: translateY(122px);">
+                    <g class="dial-liquid-slosh" id="dial-liquid-slosh">
+                      <path
+                        class="liquid-wave-back"
+                        d="M 0 14 Q 40 4 80 14 T 160 14 T 240 14 T 320 14 T 400 14 T 480 14 L 480 220 L 0 220 Z"
+                      />
+                      <path
+                        class="liquid-wave-front"
+                        d="M 0 18 Q 40 28 80 18 T 160 18 T 240 18 T 320 18 T 400 18 T 480 18 L 480 220 L 0 220 Z"
+                      />
+                    </g>
+                  </g>
+                </g>
+                <circle cx="160" cy="160" r="71" fill="none" stroke="rgba(209,169,84,0.18)" stroke-width="0.75" />
+                <text x="160" y="132" text-anchor="middle" class="dial-eyebrow" id="dial-state-label">ENCRYPTED · ACTIVE</text>
+                <text x="160" y="166" text-anchor="middle" class="dial-amount tabular" id="dial-center-value">$10,000</text>
+                <text x="160" y="188" text-anchor="middle" class="dial-sub" id="dial-sub-label">Grantor view · 4 slots sealed</text>
+              </svg>
+              <div class="dial-caption">
+                <span class="dial-caption-dot" id="dial-status-dot"></span>
+                <span id="dial-caption-text">Sync #1 recorded · identical onchain footprint</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 Real-World Preset Selector -->
+        <section class="section-block" aria-labelledby="presets-heading">
+          <div class="section-head">
+            <h2 class="section-title" id="presets-heading">1. Pick a real-life story</h2>
+            <p class="section-hint">One private safe works for family wills, team bonuses, or tuition splits.</p>
+          </div>
+          <div class="preset-grid" id="preset-grid" role="radiogroup" aria-label="Vault presets"></div>
+        </section>
+
+        <!-- Multi-Step Progress Strip (S5) -->
+        <section class="stepper-bar" aria-label="Simulation progress">
+          <div class="stepper-meta">
+            <span class="stepper-count tabular" id="stepper-count">Step 1 of 5</span>
+            <span class="stepper-label" id="stepper-title">Lock Money</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1" id="stepper-progress">
+            <div class="progress-fill" id="stepper-fill" style="width: 20%;"></div>
+          </div>
+          <div class="step-dots" id="step-dots" role="tablist" aria-label="Jump to step"></div>
+        </section>
+
+        <!-- Mobile Segmented View Switcher (Transition #4: Tab Pill Glide) -->
+        <div class="mobile-view-switch" id="mobile-view-switch" role="tablist" aria-label="Switch panel on mobile">
+          <span class="glide-pill" id="mobile-pane-pill" aria-hidden="true"></span>
+          <button type="button" class="seg-btn is-active" data-mobile-pane="controls" id="mob-pane-controls" role="tab" aria-selected="true">
+            Vault Controls
+          </button>
+          <button type="button" class="seg-btn" data-mobile-pane="lenses" id="mob-pane-lenses" role="tab" aria-selected="false">
+            Public vs Private Lens
+          </button>
+        </div>
+
+        <!-- Main Split Workbench (Desktop 12-col: Left Controls, Right Public vs Private Lenses) -->
+        <div class="workbench" id="story-workbench" data-mobile-pane="controls">
+          <!-- LEFT COLUMN: Controls -->
+          <div class="surface-card controls-panel" id="controls-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title" id="control-heading">2. Set Up Your Safe</h2>
+                <p class="panel-desc" id="control-desc">Pick a pretend amount and drag the sliders to divide it. Nobody else can see your percentages.</p>
+              </div>
+              <div class="header-actions-group">
+                <!-- Transition #7: Origin-Aware Menu -->
+                <div class="origin-menu-wrap" id="origin-menu-wrap">
+                  <button
+                    type="button"
+                    class="icon-ghost-btn"
+                    id="btn-vault-menu"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="vault-origin-menu"
+                    aria-label="Quick vault scenarios"
+                    title="Quick scenarios"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="19" cy="12" r="1.8" />
+                    </svg>
+                  </button>
+                  <div class="origin-menu" id="vault-origin-menu" role="menu" aria-labelledby="btn-vault-menu">
+                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="disinherit">
+                      <span>Quietly cut Slot 2 (30% → 0%)</span>
+                    </button>
+                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="invalid105">
+                      <span>Test invalid 105% mistake</span>
+                    </button>
+                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="odddust">
+                      <span>Load $10,000.000003 exact-cent test</span>
+                    </button>
+                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="copy-summary">
+                      <span>Copy safe summary</span>
+                    </button>
+                    <div class="origin-menu-sep" role="separator"></div>
+                    <button type="button" class="origin-menu-item is-danger" role="menuitem" data-menu-action="reset">
+                      <span>Reset demo safe</span>
+                    </button>
+                  </div>
+                </div>
+                <button type="button" class="ghost-btn" id="btn-reset-demo">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M3 3v5h5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Amount Input (persistent label above input — S5) -->
+            <div class="field-group" id="amount-group">
+              <div class="field-row">
+                <label class="field-label" for="vault-amount-input">Amount to lock (pretend private dollars · cUSDC)</label>
+                <span class="field-meta tabular" id="vault-total-upfront">Total locked: $10,000.00</span>
+              </div>
+              <div class="amount-input-wrap">
+                <span class="amount-prefix" aria-hidden="true">$</span>
+                <input
+                  type="number"
+                  id="vault-amount-input"
+                  class="text-input tabular"
+                  min="100"
+                  max="10000000"
+                  step="100"
+                  value="10000"
+                  inputmode="decimal"
+                />
+                <span class="amount-suffix">cUSDC</span>
+              </div>
+              <div class="quick-chips" role="group" aria-label="Quick deposit amounts">
+                <button type="button" class="chip-btn" data-amount="10000">$10,000</button>
+                <button type="button" class="chip-btn" data-amount="25000">$25,000</button>
+                <button type="button" class="chip-btn" data-amount="10000.000003">$10,000.000003 (Exact Cent Test)</button>
+              </div>
+            </div>
+
+            <!-- Live Allocation Bar (Honest zero-baseline proportional bar) -->
+            <div class="alloc-block" aria-live="polite">
+              <div class="alloc-head">
+                <span class="field-label">Secret percentage split (must add up to 100%)</span>
+                <span class="alloc-sum tabular" id="alloc-sum-readout">100.00% · Valid</span>
+              </div>
+              <div class="alloc-bar" id="alloc-bar" role="img" aria-label="Allocation split bar"></div>
+              <!-- Transition #1: Toggle Squash for Auto-keep at 100% -->
+              <div class="autobalance-row">
+                <div class="autobalance-copy">
+                  <span class="autobalance-label" id="autobalance-label">Auto-keep at 100%</span>
+                  <span class="autobalance-hint">Moves other sliders for you · turn off only to test an invalid 105% mistake</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                  aria-labelledby="autobalance-label"
+                  class="squash-toggle is-on"
+                  id="toggle-autobalance"
+                >
+                  <span class="squash-knob" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="validation-note" id="alloc-validation-note" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 9v4M12 17h.01" stroke-linecap="round" />
+                  <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" stroke-linejoin="round" />
+                </svg>
+                <span id="alloc-validation-text"></span>
+              </div>
+            </div>
+
+            <!-- 4 Fixed Slot Sliders (Transition #9: Velocity Tilt bubbles built per slider) -->
+            <div class="slots-list" id="slots-sliders"></div>
+
+            <!-- Quick Split Chips (Mobile-friendly) -->
+            <div class="field-group">
+              <span class="field-label">Quick split shortcuts</span>
+              <div class="quick-chips" id="split-preset-chips">
+                <button type="button" class="chip-btn" data-split="70,30,0,0">Default 70% / 30%</button>
+                <button type="button" class="chip-btn" data-split="85,15,0,0">Quiet Edit → 85% / 15%</button>
+                <button type="button" class="chip-btn" data-split="100,0,0,0">Cut Slot 2 → 0%</button>
+                <button type="button" class="chip-btn chip-warn" data-split="60,45,0,0">Test Mistake (105%)</button>
+              </div>
+            </div>
+
+            <!-- Guardian Quorum & Safety Veto Controls (shown/enabled progressively) -->
+            <div class="guardian-box" id="guardian-box">
+              <div class="guardian-head">
+                <span class="field-label">3. Emergency unlock · tap any 2 of 3 trusted people</span>
+                <span class="guardian-status tabular" id="guardian-status-text">Round #1 · 0 of 2 agreed</span>
+              </div>
+              <div class="guardian-grid" id="guardian-buttons"></div>
+              <div class="veto-bar" id="veto-bar" hidden>
+                <div class="veto-bar-info">
+                  <span class="veto-title">⚠ Action needed — Safety timer running</span>
+                  <span class="veto-sub tabular" id="veto-countdown-text">You can stop this unlock before the timer ends</span>
+                </div>
+                <div class="veto-actions">
+                  <button type="button" class="danger-outline-btn" id="btn-veto-trigger">I'm Fine — Cancel Unlock</button>
+                  <button type="button" class="secondary-btn" id="btn-fast-forward">Skip Timer &amp; Unlock Now</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Anchored Single Primary Action Zone (Transitions #3 Magnetic + #6 Button-to-Progress + #2 Hold-to-Confirm) -->
+            <div class="primary-action-dock" id="desktop-primary-dock">
+              <div class="primary-btn-stage">
+                <button type="button" class="primary-btn magnetic-btn" id="btn-primary-action">
+                  <span class="btn-label" id="btn-primary-label">Lock $10,000.00 Safely</span>
+                  <span class="btn-progress-wrap" aria-hidden="true">
+                    <span class="btn-progress-track">
+                      <span class="btn-progress-fill" id="btn-primary-progress-fill"></span>
+                    </span>
+                    <span class="btn-progress-pct tabular" id="btn-primary-pct">0%</span>
+                  </span>
+                </button>
+              </div>
+              <p class="disabled-reason" id="primary-action-hint">
+                Seals your pretend balance and all 4 percentages inside the safe.
+              </p>
+              <div class="destructive-zone">
+                <button type="button" class="hold-confirm-btn" id="btn-cancel-reclaim" aria-describedby="cancel-hint">
+                  <span class="hold-fill" id="cancel-hold-fill" aria-hidden="true"></span>
+                  <span class="hold-label" id="cancel-hold-label">⚠ Hold to Cancel &amp; Reclaim</span>
+                </button>
+                <span class="destructive-hint" id="cancel-hint">Press &amp; hold 1s · releases cleanly if let go early.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Public BscScan vs Private Role Lens -->
+          <div class="lenses-panel" id="lenses-panel">
+            <!-- Role Switcher (Horizontal scroll on mobile with Transition #4 Gliding Pill) -->
+            <div class="role-strip-wrap">
+              <div class="role-strip-label-row">
+                <span class="field-label">See the safe through someone's eyes</span>
+                <span class="role-hint">Tap any person to compare what they can and cannot see</span>
+              </div>
+              <div class="role-strip" id="role-strip" role="tablist" aria-label="Role perspective switcher"></div>
+            </div>
+
+            <!-- Split View on Desktop / Crisp Cards -->
+            <div class="lens-grid">
+              <!-- Public BscScan View -->
+              <article class="surface-card lens-card" aria-labelledby="public-lens-title">
+                <div class="lens-head">
+                  <span class="lens-eyebrow">What strangers see on the public chain</span>
+                  <h3 class="lens-title" id="public-lens-title">Public Blockchain View</h3>
+                </div>
+                <div class="kv-list">
+                  <div class="kv-row">
+                    <span class="kv-key">Safe Balance</span>
+                    <button type="button" class="handle-copy tabular" id="pub-principal-handle" data-copy=""></button>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-key">Secret Splits</span>
+                    <span class="kv-val mono-dim">4 scrambled codes (hidden)</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-key">Last Action</span>
+                    <span class="kv-val mono-dim" id="pub-last-call">createVault() · 4 slots</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-key">Public Receipt</span>
+                    <span class="kv-val mono-dim" id="pub-last-event">TrustSynced(id, count, ts)</span>
+                  </div>
+                </div>
+                <div class="indist-callout" id="indist-callout">
+                  <strong>Why edits stay secret:</strong> A normal check-in, stopping a false alarm, and quietly cutting someone from 30% to 0% all look 100% identical publicly.
+                </div>
+              </article>
+
+              <!-- Private Role View (Transition #5: Skeleton Handoff + Cipher Reveal) -->
+              <article class="surface-card lens-card lens-private" id="private-lens-card" aria-labelledby="private-lens-title">
+                <div class="skeleton-handoff" id="private-lens-skeleton" aria-hidden="true">
+                  <div class="skel-line skel-sm"></div>
+                  <div class="skel-line skel-md"></div>
+                  <div class="skel-box"></div>
+                  <div class="skel-line skel-lg"></div>
+                  <div class="skel-line skel-lg"></div>
+                </div>
+                <div class="lens-private-body" id="private-lens-body">
+                  <div class="lens-head">
+                    <span class="lens-eyebrow jade-text" id="priv-lens-eyebrow">Private Access Check</span>
+                    <h3 class="lens-title" id="private-lens-title">Safe Owner (You)</h3>
+                  </div>
+                  <div class="decrypt-hero">
+                    <span class="decrypt-label" id="priv-decrypt-label">Your Private Safe Balance</span>
+                    <div class="decrypt-value tabular" id="priv-decrypt-value">$10,000.00</div>
+                    <span class="decrypt-note" id="priv-decrypt-note">Only your wallet can unlock your total balance and secret percentages.</span>
+                  </div>
+                  <div class="kv-list" id="priv-slot-details"></div>
+                  <div class="auditor-toggle-row" id="auditor-action-row" hidden>
+                    <button type="button" class="secondary-btn" id="btn-share-auditor">
+                      Share Only My Receipt With Auditor
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- 4 Wax-Sealed Claim Envelopes -->
+            <section class="surface-card envelopes-card" aria-labelledby="envelopes-heading">
+              <div class="panel-header compact">
+                <div>
+                  <h3 class="panel-title" id="envelopes-heading">4 Sealed Payout Envelopes</h3>
+                  <p class="panel-desc">Once unlocked, each person taps Open to claim privately — even someone at 0% gets a real sealed envelope so nobody knows.</p>
+                </div>
+              </div>
+              <div class="envelopes-grid" id="envelopes-grid"></div>
+            </section>
+
+            <!-- Live Onchain Event Ledger (Transition #8: Search Expand) -->
+            <section class="surface-card ledger-card" aria-labelledby="ledger-heading">
+              <div class="panel-header compact ledger-header">
+                <div class="ledger-title-group">
+                  <h3 class="panel-title" id="ledger-heading">Public Activity History</h3>
+                  <span class="field-meta tabular" id="ledger-count">1 event</span>
+                </div>
+                <div class="search-expand" id="ledger-search-wrap">
+                  <button
+                    type="button"
+                    class="search-expand-trigger"
+                    id="btn-ledger-search"
+                    aria-label="Search public activity history"
+                    aria-expanded="false"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                  <input
+                    type="search"
+                    class="search-expand-input"
+                    id="ledger-search-input"
+                    placeholder="Search history…"
+                    aria-label="Search public activity history"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" class="search-expand-clear" id="btn-ledger-search-clear" aria-label="Close filter" hidden>
+                    ×
+                  </button>
+                </div>
+              </div>
+              <ol class="ledger-list" id="ledger-list" aria-live="polite"></ol>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANE 2: LIVE BSC TESTNET CONSOLE -->
+      <section class="lane-panel" id="lane-testnet" aria-labelledby="testnet-title" hidden>
+        <div class="section-head">
+          <h2 class="page-title" id="testnet-title">Live BNB Smart Chain Testnet</h2>
+          <p class="section-hint">
+            Connect MetaMask, Rabby, or Binance Web3 Wallet on Chain ID 97 to inspect Zama's live confidential stablecoin deployments and wire straight to your deployed SilentWillVault.
+          </p>
+        </div>
+
+        <div class="testnet-grid">
+          <div class="surface-card">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">Wallet &amp; Network</h3>
+                <p class="panel-desc" id="wallet-status-desc">No wallet connected yet. On mobile, open this link inside MetaMask or Rabby's built-in browser.</p>
+              </div>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row">
+                <span class="kv-key">Connected Account</span>
+                <span class="kv-val mono-dim" id="wallet-address-out">Not connected</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-key">Active Chain</span>
+                <span class="kv-val mono-dim" id="wallet-chain-out">—</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-key">tBNB Gas Balance</span>
+                <span class="kv-val tabular" id="wallet-tbnb-out">—</span>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="primary-btn" id="btn-connect-wallet">Connect Wallet</button>
+              <button type="button" class="secondary-btn" id="btn-switch-bsc" disabled>Switch to BSC Testnet (97)</button>
+              <button type="button" class="ghost-btn" id="btn-disconnect-wallet" hidden>Disconnect</button>
+            </div>
+            <p class="disabled-reason" id="switch-hint">Connect a wallet first to switch networks.</p>
+            <div class="indist-callout">
+              <strong>Link-safe privacy:</strong> Your wallet address lives strictly inside your own browser tab — it is <em>never</em> placed into the page URL, cookies, or shared links. Anyone opening your copied link always starts fresh with zero wallet displayed.
+            </div>
+            <div class="feedback-banner" id="wallet-feedback" hidden role="status"></div>
+          </div>
+
+          <div class="surface-card">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">Official Zama BSC Testnet Contracts</h3>
+                <p class="panel-desc">Run a live RPC bytecode verification directly against BNB Smart Chain Testnet (Chain 97).</p>
+              </div>
+            </div>
+            <div class="kv-list" id="zama-contracts-list"></div>
+            <div class="btn-row">
+              <button type="button" class="secondary-btn" id="btn-verify-rpc">Verify Live Chain 97 Contracts</button>
+            </div>
+            <div class="feedback-banner" id="rpc-feedback" hidden role="status"></div>
+          </div>
+        </div>
+
+        <div class="surface-card vault-wire-card">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">SilentWillVault Deployment Address</h3>
+              <p class="panel-desc">Honest status: verified against local invariant suite. Paste your deployed address once funded with free tBNB to call live contract reads/actions.</p>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="custom-vault-address">Deployed SilentWillVault address (BSC Testnet 97)</label>
+            <div class="inline-form">
+              <input
+                type="text"
+                id="custom-vault-address"
+                class="text-input mono-input"
+                placeholder="0x... (awaiting tBNB faucet broadcast)"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="vault-addr-help"
+              />
+              <button type="button" class="secondary-btn" id="btn-save-vault-addr">Check Address</button>
+            </div>
+            <p class="field-help" id="vault-addr-help">Enter a 42-character hexadecimal address starting with 0x to inspect onchain bytecode and ABI readiness.</p>
+          </div>
+          <div class="testnet-steps">
+            <div class="mini-step">
+              <span class="mini-step-num tabular">01</span>
+              <div>
+                <strong>Mint Free Test USDC</strong>
+                <p>Get free 6-decimal USDCMock on Chain 97 with zero real funds required.</p>
+              </div>
+            </div>
+            <div class="mini-step">
+              <span class="mini-step-num tabular">02</span>
+              <div>
+                <strong>Wrap into cUSDCMock</strong>
+                <p>Convert public USDCMock into encrypted ERC-7984 confidential balances.</p>
+              </div>
+            </div>
+            <div class="mini-step">
+              <span class="mini-step-num tabular">03</span>
+              <div>
+                <strong>Approve Operator &amp; Lock</strong>
+                <p>Call <code>setOperator(vault, until)</code>, then create &amp; fund your 4-slot trust.</p>
+              </div>
+            </div>
+            <div class="mini-step">
+              <span class="mini-step-num tabular">04</span>
+              <div>
+                <strong>Sync, Trigger &amp; Claim</strong>
+                <p>Call unified <code>syncTrust()</code>, trigger via guardians, and decrypt only your own claim.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANE 3: SECURITY, PRIVACY MODEL & PROOF -->
+      <section class="lane-panel" id="lane-security" aria-labelledby="security-title" hidden>
+        <div class="section-head">
+          <h2 class="page-title" id="security-title">Privacy Boundary, Threat Model &amp; Verification</h2>
+          <p class="section-hint">
+            Honest disclosure wins trust: every field below states exactly what Zama FHE keeps encrypted, what remains visible on a public ledger, and what we verified locally.
+          </p>
+        </div>
+
+        <!-- Privacy Matrix (Stacked cards on mobile, clean grid table on desktop) -->
+        <div class="surface-card">
+          <h3 class="panel-title">Who Can See What?</h3>
+          <div class="boundary-table-wrap">
+            <table class="boundary-table">
+              <thead>
+                <tr>
+                  <th scope="col">Data Field</th>
+                  <th scope="col">Public Observer</th>
+                  <th scope="col">Grantor</th>
+                  <th scope="col">Beneficiary (Slot i)</th>
+                  <th scope="col">Scoped Auditor</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-label="Data Field">Vault Principal (cUSDC)</td>
+                  <td data-label="Public Observer"><span class="tag-sealed">Encrypted Handle</span></td>
+                  <td data-label="Grantor"><span class="tag-open">Decrypts</span></td>
+                  <td data-label="Beneficiary"><span class="tag-denied">✕ Blocked</span></td>
+                  <td data-label="Scoped Auditor"><span class="tag-cond">Only if granted</span></td>
+                </tr>
+                <tr>
+                  <td data-label="Data Field">Individual % Weights</td>
+                  <td data-label="Public Observer"><span class="tag-sealed">Encrypted Handle</span></td>
+                  <td data-label="Grantor"><span class="tag-open">Decrypts</span></td>
+                  <td data-label="Beneficiary"><span class="tag-denied">✕ Blocked</span></td>
+                  <td data-label="Scoped Auditor"><span class="tag-denied">✕ Blocked</span></td>
+                </tr>
+                <tr>
+                  <td data-label="Data Field">Silent 30% → 0% Edit</td>
+                  <td data-label="Public Observer"><span class="tag-sealed">Identical syncTrust()</span></td>
+                  <td data-label="Grantor"><span class="tag-open">Private</span></td>
+                  <td data-label="Beneficiary"><span class="tag-denied">Undetectable</span></td>
+                  <td data-label="Scoped Auditor"><span class="tag-denied">Undetectable</span></td>
+                </tr>
+                <tr>
+                  <td data-label="Data Field">Final Claimed Amount</td>
+                  <td data-label="Public Observer"><span class="tag-sealed">Even 0% transfers</span></td>
+                  <td data-label="Grantor"><span class="tag-denied">✕ Blocked</span></td>
+                  <td data-label="Beneficiary"><span class="tag-cond">Own slot only</span></td>
+                  <td data-label="Scoped Auditor"><span class="tag-cond">1 granted receipt</span></td>
+                </tr>
+                <tr>
+                  <td data-label="Data Field">Slot Addresses &amp; Timing</td>
+                  <td data-label="Public Observer"><span class="tag-public">Public (fixed 4)</span></td>
+                  <td data-label="Grantor"><span class="tag-public">Public</span></td>
+                  <td data-label="Beneficiary"><span class="tag-public">Public</span></td>
+                  <td data-label="Scoped Auditor"><span class="tag-public">Public</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="testnet-grid">
+          <div class="surface-card">
+            <h3 class="panel-title">Honest Limitations &amp; Mitigations</h3>
+            <ul class="clean-list">
+              <li><strong>Plaintext wrap amounts:</strong> Wrapping public USDC into cUSDC reveals the deposit amount if done in one hop. Mitigate with staged wraps or already-shielded cUSDC inflows.</li>
+              <li><strong>Public recipient list:</strong> EVM ERC-7984 requires plaintext <code>to</code> addresses. SilentWill fixes every vault to exactly 4 slots (padded with burner/self addresses) and forces 0% slots through identical claim calls.</li>
+              <li><strong>Immutable ACL grants:</strong> Zama FHE ACL permissions cannot be revoked once granted — so weights are never shared with beneficiaries or auditors, only a beneficiary's own single post-claim receipt.</li>
+              <li><strong>Testnet broadcast status:</strong> Full Hardhat 3 contract suite and local 10/10 invariant tests are complete; live Chain 97 deployment awaits free tBNB gas funding.</li>
+            </ul>
+          </div>
+
+          <div class="surface-card">
+            <h3 class="panel-title">Verification &amp; Artifact Proof</h3>
+            <div class="kv-list" id="proof-summary-list">
+              <div class="kv-row">
+                <span class="kv-key">Contract Hash</span>
+                <span class="kv-val mono-dim">Loading proof.json…</span>
+              </div>
+            </div>
+            <ul class="clean-list compact" id="proof-invariants-list"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Sticky Action Bar (S9: keeps vault total & primary CTA reachable while scrolling Story Mode) -->
+    <div class="mobile-action-bar" id="mobile-action-bar" aria-label="Quick vault action">
+      <div class="mobile-action-total">
+        <span class="mob-total-label" id="mob-action-step">Step 1/5</span>
+        <span class="mob-total-val tabular" id="mob-action-total">$10,000.00</span>
+      </div>
+      <button type="button" class="primary-btn mob-primary-cta" id="btn-mobile-primary">
+        Lock Encrypted
+      </button>
+    </div>
+
+    <!-- Mobile Bottom Navigation Dock -->
+    <nav class="mobile-dock" aria-label="Mobile navigation">
+      <button type="button" class="dock-btn is-active" data-lane="story" id="dock-story">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" stroke-linecap="round" />
+        </svg>
+        <span>Vault Story</span>
+      </button>
+      <button type="button" class="dock-btn" data-lane="testnet" id="dock-testnet">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" stroke-linejoin="round" />
+          <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" stroke-linejoin="round" />
+        </svg>
+        <span>BSC Testnet</span>
+      </button>
+      <button type="button" class="dock-btn" data-lane="security" id="dock-security">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" stroke-linejoin="round" />
+          <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Security</span>
+      </button>
+    </nav>
+
+    <!-- Toast Region (hover/focus pauses timer, dedupes repeats, error persists) -->
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- First-Visit 12-Step Blurred Spotlight Button Tour -->
+    <div class="spotlight-stage" id="spotlight-stage" hidden aria-hidden="true">
+      <div class="spot-pane" id="spot-pane-top"></div>
+      <div class="spot-pane" id="spot-pane-bottom"></div>
+      <div class="spot-pane" id="spot-pane-left"></div>
+      <div class="spot-pane" id="spot-pane-right"></div>
+      <div class="spotlight-ring" id="spotlight-ring"></div>
+      <svg class="spotlight-arrow-svg" id="spotlight-arrow-svg" aria-hidden="true">
+        <defs>
+          <marker id="spotArrowHead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <path d="M0,1 L7,4 L0,7 z" fill="#D1A954" />
+          </marker>
+        </defs>
+        <circle id="spotlight-arrow-dot" cx="0" cy="0" r="4" fill="#D1A954" />
+        <path id="spotlight-arrow-path" d="" fill="none" stroke="#D1A954" stroke-width="2" stroke-linecap="round" marker-end="url(#spotArrowHead)" />
+      </svg>
+    </div>
+
+    <div class="guide-backdrop" id="guide-backdrop" hidden>
+      <div
+        class="guide-dialog"
+        id="guide-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="guide-step-title"
+        aria-describedby="guide-step-body"
+      >
+        <div class="guide-top">
+          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 12</span>
+          <button type="button" class="guide-skip-btn" id="btn-guide-skip">Skip</button>
+        </div>
+
+        <span class="guide-badge" id="guide-step-badge" hidden></span>
+
+        <div class="guide-visual" id="guide-visual" aria-hidden="true"></div>
+
+        <h2 class="guide-title" id="guide-step-title">Welcome to SilentWill</h2>
+        <p class="guide-body" id="guide-step-body">
+          Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money — tap Start Tour and I'll shine a spotlight on each button one by one.
+        </p>
+
+        <div class="guide-dots" id="guide-dots" role="tablist" aria-label="Tour steps"></div>
+
+        <div class="guide-actions">
+          <button type="button" class="ghost-btn" id="btn-guide-prev" hidden>Back</button>
+          <button type="button" class="primary-btn guide-next-btn" id="btn-guide-next">Start Tour</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <p>SilentWill — Confidential Programmable Trusts on BNB Smart Chain Testnet · Demo uses simulated ciphertexts in Story Mode with zero real funds.</p>
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
