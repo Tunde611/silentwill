@@ -6,9 +6,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   verify-invariant-and-server:
     runs-on: ubuntu-latest
@@ -20,130 +17,22 @@ jobs:
       - run: node --test tests/silentwill.spec.mjs
       - run: node --check server.js
       - run: node --check public/app.js
+      - run: node --check public/landing.js
       - run: node --check public/js/fhe-engine.js
       - run: node --check public/js/bsc-testnet.js
-      - run: if [ -f public/landing.js ]; then node --check public/landing.js; fi
-      - run: if [ -f public/js/zama-live.js ]; then node --check public/js/zama-live.js; fi
+      - run: node --check public/js/zama-live.js
+      - run: node --check public/vendor/zama-sdk.bundle.mjs
 
-  build-and-capture:
+  fhevm-contracts:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Compile contracts & run FHEVM tests
-        id: contracts
-        shell: bash
-        run: |
-          mkdir -p ci-out
-          touch ci-out/debug.log ci-out/compile.log ci-out/test.log ci-out/bundle.log
-          echo "COMPILE_RC=1" > ci-out/status.env
-          echo "TEST_RC=1" >> ci-out/status.env
-          echo "BUNDLE_RC=1" >> ci-out/status.env
-
-          cd contracts
-          npm install >> ../ci-out/debug.log 2>&1 || true
-          echo "=== contracts installed versions ===" >> ../ci-out/debug.log
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            for (const p of ["@fhevm/solidity", "@fhevm/hardhat-plugin-v3", "hardhat"]) {
-              const f = "node_modules/" + p + "/package.json";
-              if (fs.existsSync(f)) {
-                const j = JSON.parse(fs.readFileSync(f, "utf8"));
-                console.log(p, j.version, "exports:", JSON.stringify(j.exports || j.main || ""));
-              }
-            }
-            const fullTypes = "node_modules/@fhevm/hardhat-plugin-v3/_types/types.d.ts";
-            if (fs.existsSync(fullTypes)) {
-              console.log("--- FULL types.d.ts ---");
-              console.log(fs.readFileSync(fullTypes, "utf8"));
-            }
-            const fhevmConn = "node_modules/@fhevm/hardhat-plugin-v3/_esm/internal/FhevmConnection.js";
-            if (fs.existsSync(fhevmConn)) {
-              console.log("--- FULL FhevmConnection.js ---");
-              console.log(fs.readFileSync(fhevmConn, "utf8").slice(0, 8000));
-            }
-            const sdkEnc = "node_modules/@fhevm/sdk/_types/actions/encrypt.d.ts";
-            if (fs.existsSync(sdkEnc)) {
-              console.log("--- sdk encrypt.d.ts ---");
-              console.log(fs.readFileSync(sdkEnc, "utf8").slice(0, 5000));
-            }
-          ' >> ../ci-out/debug.log 2>&1 || true
-
-          set +e
-          npx hardhat compile > ../ci-out/compile.log 2>&1
-          CRC=$?
-          echo "COMPILE_RC=$CRC" > ../ci-out/status.env
-          cat ../ci-out/compile.log
-
-          if [ "$CRC" -eq 0 ]; then
-            node -e '
-              const fs = require("fs");
-              const src = JSON.parse(fs.readFileSync("artifacts/contracts/SilentWillVault.sol/SilentWillVault.json", "utf8"));
-              const out = { contractName: src.contractName, sourceName: src.sourceName, abi: src.abi, bytecode: src.bytecode };
-              fs.writeFileSync("../ci-out/SilentWillVault.artifact.json", JSON.stringify(out, null, 2));
-              console.log("Artifact extracted, bytecode chars:", src.bytecode?.length || 0);
-            ' >> ../ci-out/compile.log 2>&1
-
-            npm test > ../ci-out/test.log 2>&1
-            TRC=$?
-            echo "TEST_RC=$TRC" >> ../ci-out/status.env
-            cat ../ci-out/test.log
-          else
-            echo "TEST_RC=2" >> ../ci-out/status.env
-          fi
-          exit 0
-
-      - name: Bundle @zama-fhe/sdk for browser & probe BSC Testnet
-        id: bundle
-        shell: bash
-        run: |
-          cd tools/bundle-zama
-          npm install >> ../../ci-out/debug.log 2>&1 || true
-          echo "=== zama sdk package exports ===" >> ../../ci-out/debug.log
-          node -e '
-            const fs = require("fs");
-            const j = JSON.parse(fs.readFileSync("node_modules/@zama-fhe/sdk/package.json", "utf8"));
-            console.log("@zama-fhe/sdk", j.version, JSON.stringify(j.exports, null, 2));
-          ' >> ../../ci-out/debug.log 2>&1 || true
-
-          set +e
-          npm run build > ../../ci-out/bundle.log 2>&1
-          BRC=$?
-          echo "BUNDLE_RC=$BRC" >> ../../ci-out/status.env
-          cat ../../ci-out/bundle.log
-
-          if [ "$BRC" -eq 0 ] && [ -d dist ]; then
-            mkdir -p ../../ci-out/zama
-            cp -r dist/* ../../ci-out/zama/
-          fi
-          exit 0
-
-      - name: Publish build outputs & logs to temporary ci-artifacts branch
-        if: always()
-        shell: bash
-        run: |
-          set -e
-          TMP_DIR=$(mktemp -d)
-          cp -r ci-out/* "$TMP_DIR/"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan ci-artifacts
-          git rm -rf . > /dev/null 2>&1 || true
-          rm -rf contracts tools node_modules ci-out public tests README.md server.js package.json .github .gitignore .gcloudignore
-          cp -r "$TMP_DIR"/* .
-          git add -A
-          git commit -m "CI capture for ${{ github.sha }}"
-          git push --force origin HEAD:refs/heads/ci-artifacts
-
-      - name: Enforce build exit status
-        shell: bash
-        run: |
-          source status.env
-          echo "Summary: COMPILE_RC=$COMPILE_RC TEST_RC=$TEST_RC BUNDLE_RC=$BUNDLE_RC"
-          if [ "$COMPILE_RC" -ne 0 ] || [ "$TEST_RC" -ne 0 ] || [ "$BUNDLE_RC" -ne 0 ]; then
-            exit 1
-          fi
+      - run: npm install
+      - run: npm run compile
+      - run: npm test

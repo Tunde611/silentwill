@@ -2886,6 +2886,210 @@ body.is-tour-active .mobile-action-bar {
   }
 }
 
+/* Gold Crest Header Logo & GitHub Link */
+.brand-logo-img {
+  height: 34px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+@media (min-width: 720px) {
+  .brand-logo-img {
+    height: 40px;
+  }
+}
+
+.header-github-link {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+}
+
+.header-github-link:hover {
+  color: var(--gold-hover);
+  border-color: rgba(209, 169, 84, 0.4);
+}
+
+@media (min-width: 720px) {
+  .header-github-link {
+    display: inline-flex;
+  }
+}
+
+/* Live BSC Testnet Studio */
+.live-mt {
+  margin-top: 16px;
+}
+
+.live-mt-sm {
+  margin-top: 10px;
+}
+
+.live-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 20px 0;
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(214, 224, 240, 0.06);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.live-pill.is-ok {
+  background: var(--jade-soft);
+  border-color: rgba(54, 170, 128, 0.36);
+  color: #65cfa8;
+}
+
+.live-pill.is-warn {
+  background: var(--crimson-soft);
+  border-color: rgba(223, 74, 58, 0.36);
+  color: #f0897e;
+}
+
+.live-action-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.live-step-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.live-step-box strong {
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.live-step-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.live-full-btn {
+  width: 100%;
+}
+
+.live-form-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.live-guardians-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.live-slots-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.live-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.live-pct-input {
+  max-width: 110px;
+}
+
+.live-unit {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.panel-subtitle {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.ledger-link {
+  color: var(--gold-hover);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: slashed-zero tabular-nums;
+  border-bottom: 1px solid rgba(209, 169, 84, 0.35);
+}
+
+.ledger-link:hover {
+  color: var(--ink);
+  border-color: var(--gold);
+}
+
+.ledger-empty {
+  color: var(--ink-dim);
+  font-size: 0.86rem;
+  list-style: none;
+  padding: 8px 0;
+}
+
+@media (min-width: 720px) {
+  .live-action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .live-form-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .live-guardians-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .live-slots-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .live-action-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* Reduced motion accessibility (Must rule) */
 @media (prefers-reduced-motion: reduce) {
   *,
