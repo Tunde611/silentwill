@@ -93,12 +93,16 @@
             </svg>
             <span>GitHub</span>
           </a>
-          <button type="button" class="guide-trigger-btn" id="btn-open-guide" aria-label="Open beginner walkthrough">
+          <button type="button" class="guide-trigger-btn" id="btn-open-guide" aria-label="Open 3-step walkthrough">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M9.5 9.5a2.6 2.6 0 0 1 5 1c0 1.6-2.5 2-2.5 3.5M12 17.2h.01" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span>Guide</span>
+          </button>
+          <button type="button" class="guide-trigger-btn claim-profile-btn" id="btn-claim-profile" aria-label="Open Claim Profile">
+            <span class="notif-dot" id="claim-profile-dot" hidden aria-hidden="true"></span>
+            <span>Claim Profile</span>
           </button>
           <button type="button" class="network-label" id="header-network-btn" title="Active network: BNB Smart Chain Testnet">
             <span class="network-dot" aria-hidden="true"></span>
@@ -147,6 +151,17 @@
 
     <!-- Main Content -->
     <main class="main-container">
+      <!-- Top Beneficiary / Guardian Notification Banner -->
+      <div class="claim-alert-banner" id="claim-alert-banner" hidden role="status" aria-live="polite">
+        <div class="claim-alert-copy">
+          <span class="notif-dot is-inline" aria-hidden="true"></span>
+          <span id="claim-alert-text">You are listed in Vault #1 (Role: Beneficiary)</span>
+        </div>
+        <div class="claim-alert-actions">
+          <button type="button" class="primary-btn claim-alert-cta" id="btn-alert-open-profile">Open Claim Profile</button>
+          <button type="button" class="ghost-btn claim-alert-close" id="btn-alert-dismiss" aria-label="Dismiss notification">×</button>
+        </div>
+      </div>
       <!-- LANE 1: INTERACTIVE STORY MODE -->
       <section class="lane-panel is-active" id="lane-story" aria-labelledby="hero-title">
         <div class="hero-band">
@@ -402,6 +417,19 @@
               </div>
             </div>
 
+            <!-- 1-Click "I'm Alive" Check-In, Calendar Reminder (.ics) & Zero-Leak Claim Kit -->
+            <div class="safety-tools-bar live-mt-sm" id="story-safety-bar">
+              <div class="safety-tools-head">
+                <span class="field-label">Heartbeat Check-In &amp; Recovery Kit</span>
+                <span class="field-meta tabular" id="story-checkin-due">Next check-in due in 28 days</span>
+              </div>
+              <div class="safety-tools-actions">
+                <button type="button" class="secondary-btn" id="btn-story-checkin">Check In Now</button>
+                <button type="button" class="ghost-btn" id="btn-story-ics">Download Calendar Reminder (.ics)</button>
+                <button type="button" class="ghost-btn" id="btn-story-claim-kit">Download / Print Emergency Claim Kit</button>
+              </div>
+            </div>
+
             <!-- Anchored Single Primary Action Zone (Transitions #3 Magnetic + #6 Button-to-Progress + #2 Hold-to-Confirm) -->
             <div class="primary-action-dock" id="desktop-primary-dock">
               <div class="primary-btn-stage">
@@ -467,7 +495,7 @@
                   </div>
                   <div class="kv-row">
                     <span class="kv-key">Secret Splits</span>
-                    <span class="kv-val mono-dim">4 scrambled codes (hidden)</span>
+                    <span class="kv-val mono-dim">4 encrypted handles (re-randomized)</span>
                   </div>
                   <div class="kv-row">
                     <span class="kv-key">Last Action</span>
@@ -478,8 +506,18 @@
                     <span class="kv-val mono-dim" id="pub-last-event">TrustSynced(id, count, ts)</span>
                   </div>
                 </div>
+
+                <!-- Live Ciphertext Re-Randomization Diff -->
+                <div class="cipher-diff-box" id="pub-ciphertext-diff-wrap">
+                  <div class="cipher-diff-head">
+                    <span class="field-label">4-Slot Ciphertext Handles</span>
+                    <span class="cipher-diff-tag" id="pub-diff-caption">Initial sealed handles</span>
+                  </div>
+                  <div class="cipher-diff-list" id="pub-ciphertext-diff"></div>
+                </div>
+
                 <div class="indist-callout" id="indist-callout">
-                  <strong>Why edits stay secret:</strong> A normal check-in, stopping a false alarm, and quietly cutting someone from 30% to 0% all look 100% identical publicly.
+                  <strong>Why edits stay secret:</strong> A routine "I'm Alive" check-in and quietly cutting Slot 2 from 30% to 0% both re-randomize all 4 slot ciphertexts with the exact same public receipt.
                 </div>
               </article>
 
@@ -506,6 +544,17 @@
                   <div class="auditor-toggle-row" id="auditor-action-row" hidden>
                     <button type="button" class="secondary-btn" id="btn-share-auditor">
                       Share Only My Receipt With Auditor
+                    </button>
+                  </div>
+                  <div class="preview-alert-row">
+                    <span class="field-help">Judge Preview:</span>
+                    <button
+                      type="button"
+                      class="ghost-btn preview-alert-btn"
+                      id="btn-preview-beneficiary-alert"
+                      aria-pressed="false"
+                    >
+                      Preview Beneficiary Alert
                     </button>
                   </div>
                 </div>
@@ -916,6 +965,19 @@
 
           <p class="field-help live-mt-sm" id="live-role-tip" hidden></p>
 
+          <!-- Owner Safety Tools: 1-Click Check-In, Calendar Reminder (.ics), Zero-Leak Claim Kit -->
+          <div class="safety-tools-bar live-mt-sm" id="live-owner-safety-bar" hidden>
+            <div class="safety-tools-head">
+              <span class="field-label">Owner Heartbeat &amp; Recovery</span>
+              <span class="field-meta tabular" id="live-checkin-due">Next check-in due in 28 days</span>
+            </div>
+            <div class="safety-tools-actions">
+              <button type="button" class="secondary-btn" id="btn-live-checkin">Check In Now</button>
+              <button type="button" class="ghost-btn" id="btn-live-ics">Download Calendar Reminder (.ics)</button>
+              <button type="button" class="ghost-btn" id="btn-live-claim-kit">Download / Print Emergency Claim Kit</button>
+            </div>
+          </div>
+
           <ol class="fhe-progress-steps live-mt-sm" id="live-manage-fhe-stepper" hidden aria-live="polite">
             <li class="fhe-step" data-fhe-step="0"><span class="fhe-step-dot" aria-hidden="true"></span><span>Initializing Zama FHE</span></li>
             <li class="fhe-step" data-fhe-step="1"><span class="fhe-step-dot" aria-hidden="true"></span><span>Encrypting 4 slots</span></li>
@@ -1123,7 +1185,7 @@
     <!-- Toast Region (hover/focus pauses timer, dedupes repeats, error persists) -->
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- First-Visit 5-Step Blurred Spotlight Button Tour -->
+    <!-- First-Visit 3-Step Blurred Spotlight Button Tour -->
     <div class="spotlight-stage" id="spotlight-stage" hidden aria-hidden="true">
       <div class="spot-pane" id="spot-pane-top"></div>
       <div class="spot-pane" id="spot-pane-bottom"></div>
@@ -1151,7 +1213,7 @@
         aria-describedby="guide-step-body"
       >
         <div class="guide-top">
-          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 5</span>
+          <span class="guide-counter tabular" id="guide-step-counter">Step 1 of 3</span>
           <button type="button" class="guide-skip-btn" id="btn-guide-skip">Skip</button>
         </div>
 
@@ -1159,16 +1221,114 @@
 
         <div class="guide-visual" id="guide-visual" aria-hidden="true"></div>
 
-        <h2 class="guide-title" id="guide-step-title">Welcome to SilentWill</h2>
+        <h2 class="guide-title" id="guide-step-title">Set &amp; Seal Your Inheritance Split</h2>
         <p class="guide-body" id="guide-step-body">
-          Think of SilentWill like a locked digital safe. This interactive sandbox uses simulated funds so you can test private splits safely. Tap Start Tour for a quick 5-step walkthrough.
+          Choose a simulated amount, adjust your secret inheritance percentages (auto-balanced to 100%), and click Lock Safely to seal encrypted handles.
         </p>
 
         <div class="guide-dots" id="guide-dots" role="tablist" aria-label="Tour steps"></div>
 
         <div class="guide-actions">
           <button type="button" class="ghost-btn" id="btn-guide-prev" hidden>Back</button>
-          <button type="button" class="primary-btn guide-next-btn" id="btn-guide-next">Start Tour</button>
+          <button type="button" class="primary-btn guide-next-btn" id="btn-guide-next">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Claim Profile Drawer (Beneficiaries & Guardians) -->
+    <div class="modal-backdrop" id="claim-profile-backdrop" hidden>
+      <aside
+        class="profile-drawer"
+        id="claim-profile-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="claim-profile-title"
+      >
+        <div class="modal-head">
+          <div>
+            <span class="lens-eyebrow" id="claim-profile-eyebrow">Beneficiary &amp; Guardian Inbox</span>
+            <h2 class="modal-title" id="claim-profile-title">Claim Profile</h2>
+          </div>
+          <button type="button" class="ghost-btn" id="btn-close-claim-profile" aria-label="Close Claim Profile">Close</button>
+        </div>
+        <p class="field-help" id="claim-profile-sub">
+          Vault balances and percentage splits remain strictly [ENCRYPTED] before claim so 0% privacy slots are never leaked.
+        </p>
+        <div class="claim-profile-toolbar">
+          <span class="mono-dim" id="claim-profile-wallet">Not connected</span>
+          <button type="button" class="ghost-btn" id="btn-profile-rescan">Rescan Vaults</button>
+        </div>
+        <div class="claim-profile-list" id="claim-profile-list"></div>
+      </aside>
+    </div>
+
+    <!-- Interactive Scoped Auditor View Modal -->
+    <div class="modal-backdrop" id="auditor-modal-backdrop" hidden>
+      <div
+        class="modal-card"
+        id="auditor-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auditor-modal-title"
+      >
+        <div class="modal-head">
+          <div>
+            <span class="lens-eyebrow jade-text">Selective Compliance Proof</span>
+            <h2 class="modal-title" id="auditor-modal-title">Scoped Auditor View</h2>
+          </div>
+          <button type="button" class="ghost-btn" id="btn-close-auditor-modal" aria-label="Close Scoped Auditor View">Close</button>
+        </div>
+        <p class="field-help" id="auditor-modal-desc">
+          The auditor receives read-only decryption access to this single claimed receipt. The vault principal and all other 3 recipient slots stay cryptographically locked.
+        </p>
+        <div class="auditor-receipt-box" id="auditor-modal-highlight">
+          <span class="decrypt-label" id="auditor-modal-slot-label">Granted Payout Receipt</span>
+          <div class="decrypt-value tabular" id="auditor-modal-amount">$0.00</div>
+          <span class="mono-dim" id="auditor-modal-handle">0x...</span>
+        </div>
+        <div class="kv-list live-mt-sm" id="auditor-modal-rows"></div>
+      </div>
+    </div>
+
+    <!-- Zero-Leak Printable Emergency Claim Kit Modal -->
+    <div class="modal-backdrop" id="claim-kit-backdrop" hidden>
+      <div
+        class="modal-card claim-kit-card"
+        id="claim-kit-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="claim-kit-title"
+      >
+        <div class="modal-head no-print">
+          <div>
+            <span class="lens-eyebrow">Zero-Leak Recovery Summary</span>
+            <h2 class="modal-title" id="claim-kit-title">Emergency Claim Kit</h2>
+          </div>
+          <button type="button" class="ghost-btn" id="btn-close-claim-kit" aria-label="Close Emergency Claim Kit">Close</button>
+        </div>
+        <div class="claim-kit-sheet" id="claim-kit-sheet">
+          <div class="claim-kit-sheet-head">
+            <h3>SilentWill Emergency Claim Kit</h3>
+            <span class="live-pill is-ok">Zero-Leak · No Balances or Splits</span>
+          </div>
+          <p class="field-help">
+            Store this recovery card offline or share it with trusted family members or guardians. It contains only public vault routing info and zero private amounts or percentages.
+          </p>
+          <div class="kv-list live-mt-sm" id="claim-kit-details"></div>
+          <div class="claim-kit-steps live-mt-sm">
+            <h4>Step-by-Step Recovery Instructions</h4>
+            <ol class="clean-list compact">
+              <li>Open the SilentWill app link above in MetaMask, Rabby, or a desktop browser wallet.</li>
+              <li>Connect your registered Beneficiary or Guardian wallet on BNB Smart Chain Testnet (Chain ID 97).</li>
+              <li>Open <strong>Claim Profile</strong> in the top bar (or load the Vault ID above).</li>
+              <li>If guarded, guardians tap <strong>Approve Emergency Unlock</strong>; once unlocked, beneficiaries tap <strong>Claim My Private Share</strong>.</li>
+              <li>Tap <strong>Reveal My Private Values</strong> (free signature) to decrypt only your own private payout.</li>
+            </ol>
+          </div>
+        </div>
+        <div class="btn-row live-mt no-print">
+          <button type="button" class="primary-btn" id="btn-print-claim-kit">Print / Save PDF</button>
+          <button type="button" class="secondary-btn" id="btn-download-claim-kit">Download Recovery Card (.txt)</button>
         </div>
       </div>
     </div>

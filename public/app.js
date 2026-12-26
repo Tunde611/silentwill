@@ -76,6 +76,13 @@ let skeletonTimer = null;
 let storyRecipientCount = 2;
 let storyShowZeroSlots = false;
 let storyGuardianCount = 3;
+let prevWeightHandles = [...state.weightHandles];
+let lastDiffLabel = "Initial sealed handles";
+let storyCheckinDays = 28;
+let storyPreviewAlert = false;
+let alertBannerDismissed = false;
+let claimProfileTimer = null;
+let activeClaimKitPayload = null;
 const glideTimers = new WeakMap();
 
 // Strictly in-memory live BSC Testnet session state (never written to URL, cookies, or localStorage)
@@ -438,6 +445,9 @@ function renderPresets() {
     btn.addEventListener("click", async () => {
       stopVetoTimer();
       state = await createInitialState(idx);
+      prevWeightHandles = [...state.weightHandles];
+      lastDiffLabel = "Initial sealed handles";
+      storyCheckinDays = 28;
       const nonZeroCount = state.draftWeightsBps.filter((w) => w > 0).length;
       storyRecipientCount = Math.max(1, Math.min(4, nonZeroCount || 2));
       storyShowZeroSlots = false;
@@ -910,7 +920,56 @@ function renderRoleStrip({ instantPill = false } = {}) {
   });
 }
 
-function renderLensPanels({ decryptAnim = false } = {}) {
+function renderCiphertextDiff({ animate = false } = {}) {
+  const list = $("pub-ciphertext-diff");
+  const caption = $("pub-diff-caption");
+  if (!list) return;
+  if (caption) caption.textContent = lastDiffLabel;
+  list.replaceChildren();
+
+  const handles = state.weightHandles || [];
+  handles.forEach((handle, i) => {
+    const prev = prevWeightHandles[i] || handle;
+    const changed = prev !== handle;
+
+    const row = document.createElement("div");
+    row.className = "cipher-diff-row";
+    if (animate && changed && !prefersReducedMotion()) {
+      row.classList.add("is-rerandomized");
+    }
+
+    const slot = document.createElement("span");
+    slot.className = "cipher-diff-slot";
+    slot.textContent = `Slot ${i + 1}`;
+
+    const hexWrap = document.createElement("span");
+    hexWrap.className = "cipher-diff-hex tabular";
+    if (changed) {
+      const oldSpan = document.createElement("span");
+      oldSpan.className = "mono-dim";
+      oldSpan.textContent = shortHex(prev, 6, 4);
+      const arrow = document.createElement("span");
+      arrow.className = "cipher-diff-arrow";
+      arrow.textContent = "->";
+      const newSpan = document.createElement("span");
+      newSpan.textContent = shortHex(handle, 6, 4);
+      hexWrap.append(oldSpan, arrow, newSpan);
+    } else {
+      hexWrap.textContent = shortHex(handle, 6, 4);
+    }
+
+    row.append(slot, hexWrap);
+    if (changed) {
+      const badge = document.createElement("span");
+      badge.className = "cipher-diff-badge";
+      badge.textContent = "re-randomized";
+      row.appendChild(badge);
+    }
+    list.appendChild(row);
+  });
+}
+
+function renderLensPanels({ decryptAnim = false, diffPulse = false } = {}) {
   const p = preset();
 
   // Public BscScan observer panel
@@ -919,6 +978,7 @@ function renderLensPanels({ decryptAnim = false } = {}) {
   pubBtn.dataset.copy = state.principalHandle;
   $("pub-last-call").textContent = state.lastCallLabel;
   $("pub-last-event").textContent = state.lastEventLabel;
+  renderCiphertextDiff({ animate: diffPulse });
 
   // Private ACL view panel
   const eyebrow = $("priv-lens-eyebrow");
@@ -1014,9 +1074,26 @@ function renderLensPanels({ decryptAnim = false } = {}) {
   }
 }
 
-function renderRolesAndLenses({ decryptAnim = false, instantPill = false } = {}) {
+function renderRolesAndLenses({ decryptAnim = false, instantPill = false, diffPulse = false } = {}) {
   renderRoleStrip({ instantPill });
-  renderLensPanels({ decryptAnim });
+  renderLensPanels({ decryptAnim, diffPulse });
+}
+
+function renderStorySafetyBar() {
+  const dueEl = $("story-checkin-due");
+  const checkBtn = $("btn-story-checkin");
+  if (dueEl) {
+    if (state.vaultState === "Cancelled") {
+      dueEl.textContent = "Safe cancelled (refunded)";
+    } else if (state.vaultState === "Activated") {
+      dueEl.textContent = "Unlocked · ready for private claims";
+    } else {
+      dueEl.textContent = `Next check-in due in ${storyCheckinDays} days`;
+    }
+  }
+  if (checkBtn) {
+    checkBtn.disabled = state.vaultState === "Activated" || state.vaultState === "Cancelled";
+  }
 }
 
 function renderEnvelopes(justOpenedIdx = -1) {
@@ -1122,16 +1199,21 @@ function renderLedger() {
   });
 }
 
-function renderAll({ decryptAnim = false, justOpenedIdx = -1 } = {}) {
+function renderAll({ decryptAnim = false, justOpenedIdx = -1, diffPulse = false } = {}) {
   renderPresets();
   renderStepper();
   renderAllocationUI();
   renderGuardians();
+  renderStorySafetyBar();
   renderPrimaryAction();
-  renderRolesAndLenses({ decryptAnim });
+  renderRolesAndLenses({ decryptAnim, diffPulse });
   renderEnvelopes(justOpenedIdx);
   renderLedger();
   renderDial();
+  updateClaimAlertBanner();
+  if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+    renderClaimProfile();
+  }
 }
 
 // Actions
@@ -1149,12 +1231,16 @@ async function handleFund() {
 
 async function handleSyncTrust() {
   const check = isWeightsSumValid(state.draftWeightsBps);
+  const changedSplit =
+    check.valid && state.weightsBps.some((w, i) => w !== state.draftWeightsBps[i]);
+  prevWeightHandles = [...state.weightHandles];
   state.syncCount += 1;
   state.step = Math.max(state.step, 3);
 
   // Branchless FHE.select simulation: invalid sums keep prior weights with ZERO revert!
   if (check.valid) {
     state.weightsBps = [...state.draftWeightsBps];
+    storyCheckinDays = 30;
   } else {
     $("alloc-validation-note").classList.remove("is-shake");
     void $("alloc-validation-note").offsetWidth;
@@ -1164,6 +1250,11 @@ async function handleSyncTrust() {
   state.weightHandles = await Promise.all(
     state.weightsBps.map((w, i) => makeCipherHandle(`sync${state.syncCount}-w${i}`, String(w)))
   );
+  lastDiffLabel = changedSplit
+    ? "Silent split edit: identical 4-handle re-randomization"
+    : check.valid
+      ? "Routine check-in: all 4 handles re-randomized"
+      : "Invalid sum no-op: identical 4-handle re-randomization";
   // EXACT same calldata label & event shape whether heartbeat, veto, or silent 30% -> 0% cut!
   state.lastCallLabel = "syncTrust(1, bytes32[4], proof) · 452 B";
   state.lastEventLabel = `TrustSynced(id=1, sync=#${state.syncCount})`;
@@ -1172,12 +1263,33 @@ async function handleSyncTrust() {
     `id=1 · sync=#${state.syncCount} · 4 slots overwritten · ${check.valid ? "applied" : "branchless no-op (kept prior)"}`
   );
   triggerSyncPulse();
-  renderAll({ decryptAnim: true });
+  renderAll({ decryptAnim: true, diffPulse: true });
   showToast(
     check.valid
       ? `Sync #${state.syncCount} complete: identical onchain footprint`
       : "Invalid sum blocked silently (FHE.select kept prior splits)"
   );
+}
+
+async function handleStoryCheckIn() {
+  if (state.vaultState === "Activated" || state.vaultState === "Cancelled") return;
+  prevWeightHandles = [...state.weightHandles];
+  state.syncCount += 1;
+  state.step = Math.max(state.step, 3);
+  storyCheckinDays = 30;
+  state.weightHandles = await Promise.all(
+    state.weightsBps.map((w, i) => makeCipherHandle(`checkin${state.syncCount}-w${i}`, String(w)))
+  );
+  lastDiffLabel = "Routine check-in: all 4 handles re-randomized";
+  state.lastCallLabel = "syncTrust(1, bytes32[4], proof) · 452 B";
+  state.lastEventLabel = `TrustSynced(id=1, sync=#${state.syncCount})`;
+  pushLog(
+    "TrustSynced",
+    `id=1 · sync=#${state.syncCount} · routine check-in · all 4 slots re-randomized`
+  );
+  triggerSyncPulse();
+  renderAll({ decryptAnim: true, diffPulse: true });
+  showToast("Checked in via syncTrust(): timer reset to 30 days with identical public receipt");
 }
 
 function stopVetoTimer() {
@@ -1224,19 +1336,22 @@ function handleGuardianApprove(idx) {
 
 async function handleVeto() {
   stopVetoTimer();
+  prevWeightHandles = [...state.weightHandles];
   state.vaultState = "Active";
   state.approvals = [];
   state.vetoSecondsLeft = 0;
   state.triggerEpoch += 1;
   state.syncCount += 1;
+  storyCheckinDays = 30;
   state.weightHandles = await Promise.all(
     state.weightsBps.map((w, i) => makeCipherHandle(`veto${state.syncCount}-w${i}`, String(w)))
   );
+  lastDiffLabel = "Veto reset: identical 4-handle re-randomization";
   state.lastCallLabel = "syncTrust(1, bytes32[4], proof) · 452 B";
   state.lastEventLabel = `TrustSynced(id=1, sync=#${state.syncCount})`;
   pushLog("TrustSynced", `id=1 · vetoed trigger · epoch reset to #${state.triggerEpoch}`);
   triggerSyncPulse();
-  renderAll();
+  renderAll({ diffPulse: true });
   showToast(`Trigger vetoed: reset to Epoch #${state.triggerEpoch}`);
 }
 
@@ -1502,6 +1617,9 @@ function initOriginMenu() {
       } else if (action === "reset") {
         stopVetoTimer();
         state = await createInitialState(state.presetId);
+        prevWeightHandles = [...state.weightHandles];
+        lastDiffLabel = "Initial sealed handles";
+        storyCheckinDays = 28;
         const nonZeroCount = state.draftWeightsBps.filter((w) => w > 0).length;
         storyRecipientCount = Math.max(1, Math.min(4, nonZeroCount || 2));
         storyShowZeroSlots = false;
@@ -1544,8 +1662,8 @@ function initLedgerSearch() {
     }
   });
 
-  input.addEventListener("input", (e) => {
-    ledgerFilter = e.target.value;
+  input.addEventListener("input", () => {
+    ledgerFilter = input.value;
     renderLedger();
   });
 
@@ -1559,55 +1677,37 @@ function initLedgerSearch() {
   clearBtn.addEventListener("click", () => setExpanded(false));
 }
 
-// First-Visit 5-Step Blurred Spotlight & Curved Arrow Tour
+// First-Visit 3-Step Blurred Spotlight & Curved Arrow Tour
 const GUIDE_STEPS = [
   {
-    title: "Welcome to SilentWill",
-    body: "Think of SilentWill like a locked digital safe. This interactive sandbox uses simulated funds so you can explore private splits safely. Tap Start Tour for a quick walkthrough.",
-    target: null,
-    lane: "story",
-    mobilePane: "controls",
-    showLockIcon: true,
-  },
-  {
-    badge: "Step 1 · Set & Seal Your Split",
-    title: "Set & Seal Your Split",
-    body: "Choose a simulated amount, drag sliders (auto-balanced to 100%), and tap this gold button to lock your safe with encrypted handles.",
+    badge: "Step 1 · Set & Seal",
+    title: "Set & Seal Your Inheritance Split",
+    body: "Choose a simulated amount, drag your secret inheritance percentages (auto-balanced to 100%), and tap Lock Safely to seal encrypted handles.",
     target: "#btn-primary-action",
     lane: "story",
     mobilePane: "controls",
   },
   {
-    badge: "Step 2 · Make a Silent Edit",
+    badge: "Step 2 · Silent Edit",
     title: "Make a Silent Edit",
-    body: "Tap Quietly cut Slot 2 (30% -> 0%) and save. Publicly it emits the exact same TrustSynced receipt as a routine check-in, so nobody can tell.",
+    body: "Tap Quietly cut Slot 2 (30% -> 0%) and save. Onchain it emits the exact same TrustSynced receipt and re-randomizes all 4 handles, just like a routine check-in.",
     target: "#btn-quick-disinherit",
     lane: "story",
     mobilePane: "controls",
   },
   {
-    badge: "Step 3 · Public vs. Private Lens",
+    badge: "Step 3 · Public vs. Private",
     title: "Compare Public vs. Private Lens",
-    body: "Switch between Stranger (Public), Owner (You), and recipients here to compare scrambled public handles against private unlocked payouts.",
+    body: "Switch roles here to compare the Public Blockchain View (scrambled handles only) against Sealed Envelopes where each beneficiary unlocks only their own share.",
     target: "[data-role-id='public']",
     lane: "story",
     mobilePane: "lenses",
     pill: true,
   },
-  {
-    badge: "Live BNB Testnet",
-    title: "Try Real Zama FHE Anytime",
-    body: "Connect MetaMask or Rabby from the top bar when you are ready for live Chain 97 encryption. Your address stays inside this tab only and never leaks in shared links.",
-    target: "#btn-header-wallet",
-    lane: "story",
-    mobilePane: "controls",
-    pill: true,
-    fixed: true,
-  },
 ];
 
 function initOnboardingGuide() {
-  const STORAGE_KEY = "silentwill_tutorial_v3_seen";
+  const STORAGE_KEY = "silentwill_tutorial_v4_seen";
   const stage = $("spotlight-stage");
   const paneTop = $("spot-pane-top");
   const paneBottom = $("spot-pane-bottom");
@@ -1761,41 +1861,10 @@ function initOnboardingGuide() {
     const isSpotlight = Boolean(item.target);
 
     backdrop.classList.toggle("is-spotlight", isSpotlight);
-    counterEl.textContent = isSpotlight
-      ? `Step ${stepIdx + 1} of ${GUIDE_STEPS.length}`
-      : `Welcome · 1 of ${GUIDE_STEPS.length}`;
+    counterEl.textContent = `Step ${stepIdx + 1} of ${GUIDE_STEPS.length}`;
     titleEl.textContent = item.title;
     bodyEl.textContent = item.body;
     visualEl.replaceChildren();
-    if (item.showLockIcon) {
-      const ns = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(ns, "svg");
-      svg.setAttribute("width", "36");
-      svg.setAttribute("height", "36");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("fill", "none");
-      svg.setAttribute("stroke", "currentColor");
-      svg.setAttribute("stroke-width", "1.7");
-
-      const rect = document.createElementNS(ns, "rect");
-      rect.setAttribute("x", "4");
-      rect.setAttribute("y", "11");
-      rect.setAttribute("width", "16");
-      rect.setAttribute("height", "10");
-      rect.setAttribute("rx", "2");
-
-      const path = document.createElementNS(ns, "path");
-      path.setAttribute("d", "M8 11V7a4 4 0 0 1 8 0v4");
-
-      const circle = document.createElementNS(ns, "circle");
-      circle.setAttribute("cx", "12");
-      circle.setAttribute("cy", "16");
-      circle.setAttribute("r", "1.4");
-      circle.setAttribute("fill", "currentColor");
-
-      svg.append(rect, path, circle);
-      visualEl.appendChild(svg);
-    }
 
     if (badgeEl) {
       if (item.badge) {
@@ -1808,13 +1877,7 @@ function initOnboardingGuide() {
     }
 
     prevBtn.hidden = stepIdx === 0;
-    if (stepIdx === 0) {
-      nextBtn.textContent = "Start Tour";
-    } else if (stepIdx === GUIDE_STEPS.length - 1) {
-      nextBtn.textContent = "Done";
-    } else {
-      nextBtn.textContent = "Next";
-    }
+    nextBtn.textContent = stepIdx === GUIDE_STEPS.length - 1 ? "Done" : "Next";
 
     dotsEl.replaceChildren();
     GUIDE_STEPS.forEach((_, idx) => {
@@ -2270,6 +2333,574 @@ function renderLiveInbox() {
   syncClaimModeLayout();
 }
 
+function formatDurationShort(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}m ${s}s`;
+  }
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  if (d > 0) return `${d}d ${h}h`;
+  const m = Math.floor((sec % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+
+function getLiveProfileMatches() {
+  return (liveState.inboxMatches || []).filter((m) => m.isBeneficiary || m.isGuardian);
+}
+
+function roleLabelForMatch(m) {
+  if (m.isBeneficiary && m.isGuardian) return "Beneficiary & Guardian";
+  if (m.isBeneficiary) return "Beneficiary";
+  if (m.isGuardian) return "Guardian";
+  return "Observer";
+}
+
+function statusLabelForMatch(m) {
+  if (m.claimed) return "Claimed";
+  if (m.stateCode === 2) return "Unlocked";
+  if (m.stateCode === 1) return "Safety Timer Running";
+  if (m.stateCode === 3) return "Cancelled";
+  return "Active";
+}
+
+function updateClaimAlertBanner() {
+  const banner = $("claim-alert-banner");
+  const textEl = $("claim-alert-text");
+  const dotEl = $("claim-profile-dot");
+  const previewBtn = $("btn-preview-beneficiary-alert");
+
+  if (previewBtn) {
+    previewBtn.classList.toggle("is-active", storyPreviewAlert);
+    previewBtn.setAttribute("aria-pressed", String(storyPreviewAlert));
+    previewBtn.textContent = storyPreviewAlert
+      ? "Hide Beneficiary Alert Preview"
+      : "Preview Beneficiary Alert";
+  }
+
+  const liveMatches = getLiveProfileMatches();
+  if (liveMatches.length > 0) {
+    if (dotEl) dotEl.hidden = false;
+    if (banner && textEl) {
+      const top = liveMatches[0];
+      const extra = liveMatches.length > 1 ? ` (+${liveMatches.length - 1} more)` : "";
+      textEl.textContent = `You are listed in Vault #${top.vaultId} (Role: ${roleLabelForMatch(top)})${extra}`;
+      banner.hidden = alertBannerDismissed;
+    }
+    return;
+  }
+
+  if (storyPreviewAlert) {
+    if (dotEl) dotEl.hidden = false;
+    if (banner && textEl) {
+      textEl.textContent = `You are listed in Vault #1 (Role: Beneficiary · ${preset().title} Preview)`;
+      banner.hidden = alertBannerDismissed;
+    }
+    return;
+  }
+
+  if (dotEl) dotEl.hidden = true;
+  if (banner) banner.hidden = true;
+}
+
+function stopClaimProfileTimer() {
+  if (claimProfileTimer) {
+    clearInterval(claimProfileTimer);
+    claimProfileTimer = null;
+  }
+}
+
+function createProfileKvRow(label, value, { locked = false } = {}) {
+  const row = document.createElement("div");
+  row.className = "kv-row";
+  const k = document.createElement("span");
+  k.className = "kv-key";
+  k.textContent = label;
+  const v = document.createElement("span");
+  v.className = locked ? "tag-locked" : "kv-val tabular";
+  v.textContent = value;
+  row.append(k, v);
+  return row;
+}
+
+function renderClaimProfile() {
+  const list = $("claim-profile-list");
+  const walletEl = $("claim-profile-wallet");
+  const rescanBtn = $("btn-profile-rescan");
+  if (!list) return;
+  list.replaceChildren();
+
+  const liveMatches = getLiveProfileMatches();
+  if (liveState.account) {
+    if (walletEl) walletEl.textContent = `Wallet: ${shortHex(liveState.account, 6, 4)} (Chain ${liveState.chainId || "?"})`;
+    if (rescanBtn) rescanBtn.hidden = false;
+  } else if (storyPreviewAlert) {
+    if (walletEl) walletEl.textContent = "Sandbox Preview · Beneficiary & Guardian View";
+    if (rescanBtn) rescanBtn.hidden = true;
+  } else {
+    if (walletEl) walletEl.textContent = "Not connected";
+    if (rescanBtn) rescanBtn.hidden = true;
+  }
+
+  if (liveMatches.length > 0) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    liveMatches.forEach((m) => {
+      const card = document.createElement("article");
+      card.className = "profile-vault-card";
+
+      const head = document.createElement("div");
+      head.className = "profile-vault-head";
+      const title = document.createElement("strong");
+      title.textContent = `Vault #${m.vaultId}`;
+      const badges = document.createElement("div");
+      badges.className = "profile-badges";
+      const rolePill = document.createElement("span");
+      rolePill.className = "live-pill is-ready";
+      rolePill.textContent = roleLabelForMatch(m);
+      const statusText = statusLabelForMatch(m);
+      const statusPill = document.createElement("span");
+      statusPill.className = `live-pill${statusText === "Unlocked" || statusText === "Claimed" ? " is-ok" : statusText === "Safety Timer Running" ? " is-warn" : ""}`;
+      statusPill.textContent = statusText;
+      badges.append(rolePill, statusPill);
+      head.append(title, badges);
+
+      const kv = document.createElement("div");
+      kv.className = "kv-list";
+      kv.append(
+        createProfileKvRow("Vault Balance", "[ENCRYPTED]", { locked: true }),
+        createProfileKvRow("Percentage Split", m.claimed ? "Claimed (decrypt privately)" : "[ENCRYPTED]", {
+          locked: !m.claimed,
+        })
+      );
+
+      const clockOffset = Number.isFinite(m.chainNow) && Number.isFinite(m.scannedAtSec)
+        ? m.chainNow - m.scannedAtSec
+        : 0;
+      const chainNow = nowSec + clockOffset;
+
+      let countdownText = "";
+      let liveUnlockReady = Boolean(m.unlockReady);
+      if (m.stateCode === 1) {
+        const left = Math.max(0, (m.triggerInitiatedAt || 0) + (m.vetoWindow || 0) - chainNow);
+        liveUnlockReady = left === 0;
+        countdownText = left > 0 ? `Veto window ends in ${formatDurationShort(left)}` : "Veto window finished: ready to unlock";
+      } else if (m.stateCode === 0 && (m.unlockTime || 0) > 0) {
+        const left = Math.max(0, (m.unlockTime || 0) - chainNow);
+        liveUnlockReady = left === 0;
+        countdownText = left > 0 ? `Scheduled unlock in ${formatDurationShort(left)}` : "Unlock timer reached: ready to unlock";
+      } else if (m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
+        countdownText = `Guardian approvals: ${m.triggerApprovals || 0}/${m.guardianThreshold}`;
+      }
+      if (countdownText) {
+        kv.append(createProfileKvRow("Unlock / Veto Timer", countdownText));
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "profile-vault-actions";
+
+      const openVaultAndRun = async (btnIdToClick = "") => {
+        closeClaimProfile();
+        switchLane("testnet");
+        if ($("live-vault-id")) $("live-vault-id").value = m.vaultId;
+        await liveActions?.refreshLiveVaultMeta(m.vaultId);
+        $("live-step-manage")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (btnIdToClick) {
+          const btn = $(btnIdToClick);
+          if (btn && !btn.hidden && !btn.disabled) btn.click();
+        }
+      };
+
+      if (m.isGuardian && m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "secondary-btn";
+        btn.textContent = "Approve Emergency Unlock";
+        btn.addEventListener("click", () => openVaultAndRun("btn-live-approve-trigger"));
+        actions.appendChild(btn);
+      }
+
+      if (liveUnlockReady && (m.stateCode === 0 || m.stateCode === 1)) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "primary-btn";
+        btn.textContent = "Unlock Safe Now";
+        btn.addEventListener("click", () => openVaultAndRun("btn-live-activate"));
+        actions.appendChild(btn);
+      }
+
+      if (m.isBeneficiary && m.stateCode === 2 && !m.claimed) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "primary-btn";
+        btn.textContent = "Claim My Private Share";
+        btn.addEventListener("click", () => openVaultAndRun("btn-live-claim"));
+        actions.appendChild(btn);
+      }
+
+      if (m.isBeneficiary) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ghost-btn";
+        btn.textContent = "Reveal My Private Values";
+        btn.addEventListener("click", () => openVaultAndRun("btn-live-decrypt-vault"));
+        actions.appendChild(btn);
+      }
+
+      if (actions.childElementCount === 0) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ghost-btn";
+        btn.textContent = "Open Vault";
+        btn.addEventListener("click", () => openVaultAndRun(""));
+        actions.appendChild(btn);
+      }
+
+      card.append(head, kv, actions);
+      list.appendChild(card);
+    });
+    return;
+  }
+
+  if (storyPreviewAlert) {
+    const p = preset();
+    const previewSlotIdx = 1; // Slot 2 (lets judges test the 30% -> 0% silent cut privacy!)
+    const isClaimed = Boolean(state.claimed[previewSlotIdx]);
+    const statusLabel = isClaimed
+      ? "Claimed"
+      : state.vaultState === "Activated"
+        ? "Unlocked"
+        : state.vaultState === "TriggerPending"
+          ? "Safety Timer Running"
+          : state.vaultState === "Cancelled"
+            ? "Cancelled"
+            : "Active";
+
+    const card = document.createElement("article");
+    card.className = "profile-vault-card";
+
+    const head = document.createElement("div");
+    head.className = "profile-vault-head";
+    const title = document.createElement("strong");
+    title.textContent = `Vault #1 · ${p.title} (Preview)`;
+    const badges = document.createElement("div");
+    badges.className = "profile-badges";
+    const rolePill = document.createElement("span");
+    rolePill.className = "live-pill is-ready";
+    rolePill.textContent = `Beneficiary (${p.slots[previewSlotIdx].label}) & Guardian`;
+    const statusPill = document.createElement("span");
+    statusPill.className = `live-pill${statusLabel === "Unlocked" || statusLabel === "Claimed" ? " is-ok" : statusLabel === "Safety Timer Running" ? " is-warn" : ""}`;
+    statusPill.textContent = statusLabel;
+    badges.append(rolePill, statusPill);
+    head.append(title, badges);
+
+    const kv = document.createElement("div");
+    kv.className = "kv-list";
+    kv.append(
+      createProfileKvRow("Vault Balance", "[ENCRYPTED]", { locked: true }),
+      createProfileKvRow("Percentage Split", isClaimed ? "Claimed (decrypt in Private Lens)" : "[ENCRYPTED]", {
+        locked: !isClaimed,
+      })
+    );
+
+    if (state.vaultState === "TriggerPending") {
+      kv.append(createProfileKvRow("Safety Veto Timer", `${state.vetoSecondsLeft}s left before unlock`));
+    } else if (state.vaultState === "Active") {
+      const thresh = storyGuardianCount === 0 ? 0 : Math.max(1, storyGuardianThreshold());
+      kv.append(
+        createProfileKvRow(
+          "Unlock / Quorum",
+          thresh > 0 ? `${state.approvals.length}/${thresh} guardian approvals` : "Timer-only unlock"
+        )
+      );
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "profile-vault-actions";
+
+    if (state.vaultState === "Active") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "secondary-btn";
+      btn.textContent = "Approve Emergency Unlock";
+      btn.addEventListener("click", () => {
+        if (storyGuardianCount === 0) {
+          handleActivate();
+        } else {
+          const nextIdx = [0, 1, 2].find((idx) => idx < storyGuardianCount && !state.approvals.includes(idx));
+          if (nextIdx !== undefined) handleGuardianApprove(nextIdx);
+        }
+        renderClaimProfile();
+      });
+      actions.appendChild(btn);
+    } else if (state.vaultState === "TriggerPending") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "primary-btn";
+      btn.textContent = "Skip Timer & Unlock Now";
+      btn.addEventListener("click", async () => {
+        await handleActivate();
+        renderClaimProfile();
+      });
+      actions.appendChild(btn);
+    } else if (state.vaultState === "Activated" && !isClaimed) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "primary-btn";
+      btn.textContent = "Claim My Private Share";
+      btn.addEventListener("click", async () => {
+        await handleClaim(previewSlotIdx);
+        renderClaimProfile();
+      });
+      actions.appendChild(btn);
+    }
+
+    const revealBtn = document.createElement("button");
+    revealBtn.type = "button";
+    revealBtn.className = "ghost-btn";
+    revealBtn.textContent = "Reveal My Private Values";
+    revealBtn.addEventListener("click", () => {
+      closeClaimProfile();
+      switchLane("story");
+      state.activeRole = `slot${previewSlotIdx}`;
+      if (window.innerWidth < 1024) switchMobilePane("lenses");
+      renderRolesAndLenses({ decryptAnim: true });
+      $("private-lens-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    actions.appendChild(revealBtn);
+
+    card.append(head, kv, actions);
+    list.appendChild(card);
+    return;
+  }
+
+  const empty = document.createElement("div");
+  empty.className = "profile-empty";
+  const p = document.createElement("p");
+  p.className = "field-help";
+  p.textContent = liveState.account
+    ? "No Beneficiary or Guardian vaults were found for this wallet on the active contract yet."
+    : "Connect your wallet on BNB Testnet to auto-scan for safes where you are listed as a Beneficiary or Guardian, or preview the alert flow right now in Story Mode.";
+  const btnRow = document.createElement("div");
+  btnRow.className = "profile-vault-actions";
+  if (!liveState.account) {
+    const connBtn = document.createElement("button");
+    connBtn.type = "button";
+    connBtn.className = "primary-btn";
+    connBtn.textContent = "Connect Wallet";
+    connBtn.addEventListener("click", () => {
+      closeClaimProfile();
+      liveActions?.handleWalletConnect();
+    });
+    btnRow.appendChild(connBtn);
+  }
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "secondary-btn";
+  prevBtn.textContent = "Preview Beneficiary Alert";
+  prevBtn.addEventListener("click", () => {
+    storyPreviewAlert = true;
+    alertBannerDismissed = false;
+    updateClaimAlertBanner();
+    renderClaimProfile();
+  });
+  btnRow.appendChild(prevBtn);
+  empty.append(p, btnRow);
+  list.appendChild(empty);
+}
+
+function openClaimProfile() {
+  const backdrop = $("claim-profile-backdrop");
+  if (!backdrop) return;
+  backdrop.hidden = false;
+  renderClaimProfile();
+  stopClaimProfileTimer();
+  claimProfileTimer = setInterval(() => {
+    if (backdrop.hidden) return stopClaimProfileTimer();
+    renderClaimProfile();
+  }, 1000);
+  $("btn-close-claim-profile")?.focus();
+}
+
+function closeClaimProfile() {
+  stopClaimProfileTimer();
+  const backdrop = $("claim-profile-backdrop");
+  if (backdrop) backdrop.hidden = true;
+}
+
+function openAuditorModal(slotIdx) {
+  const backdrop = $("auditor-modal-backdrop");
+  const rowsEl = $("auditor-modal-rows");
+  if (!backdrop || !rowsEl) return;
+  const p = preset();
+  const slotInfo = p.slots[slotIdx];
+  const amt = state.finalSharesMicro[slotIdx] || 0n;
+  const handle = state.receiptHandles[slotIdx] || state.shareHandles[slotIdx] || state.weightHandles[slotIdx];
+
+  if ($("auditor-modal-slot-label")) {
+    $("auditor-modal-slot-label").textContent = `Granted Decrypted Receipt · ${slotInfo.label}`;
+  }
+  if ($("auditor-modal-amount")) {
+    $("auditor-modal-amount").textContent = `${formatMicroUSDC(amt)} cUSDC`;
+  }
+  if ($("auditor-modal-handle")) {
+    $("auditor-modal-handle").textContent = `Receipt Handle: ${shortHex(handle, 10, 8)}`;
+  }
+
+  rowsEl.replaceChildren();
+  rowsEl.appendChild(
+    createProfileKvRow("Vault Principal Total", "[ENCRYPTED / ACCESS DENIED]", { locked: true })
+  );
+  p.slots.forEach((s, j) => {
+    if (j === slotIdx) return;
+    rowsEl.appendChild(
+      createProfileKvRow(`Slot ${j + 1} · ${s.label}`, "[ENCRYPTED / ACCESS DENIED]", { locked: true })
+    );
+  });
+
+  backdrop.hidden = false;
+  $("btn-close-auditor-modal")?.focus();
+}
+
+function closeAuditorModal() {
+  const backdrop = $("auditor-modal-backdrop");
+  if (backdrop) backdrop.hidden = true;
+}
+
+function formatIcsUtc(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+    `T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+  );
+}
+
+function triggerFileDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildSafeAppLink({ mode, vaultId, contractAddr }) {
+  if (mode === "live" && isValidLiveAddress(contractAddr)) {
+    return `${window.location.origin}/app?contract=${contractAddr}&vault=${encodeURIComponent(vaultId)}`;
+  }
+  return `${window.location.origin}/app`;
+}
+
+function downloadCheckInIcs({ mode = "story", vaultId = "1", contractAddr = "", dueDate = null } = {}) {
+  const now = new Date();
+  const start = dueDate instanceof Date && !Number.isNaN(dueDate.getTime())
+    ? dueDate
+    : new Date(now.getTime() + Math.max(1, storyCheckinDays) * 86400 * 1000);
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+  const safeLink = buildSafeAppLink({ mode, vaultId, contractAddr });
+  const uid = `silentwill-vault-${vaultId}-${now.getTime()}@silentwill.local`;
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//SilentWill//CheckIn Reminder//EN",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${formatIcsUtc(now)}`,
+    `DTSTART:${formatIcsUtc(start)}`,
+    `DTEND:${formatIcsUtc(end)}`,
+    `SUMMARY:SilentWill Heartbeat Check-In (Vault #${vaultId})`,
+    `DESCRIPTION:Run a 1-click Check In via syncTrust() to reset your SilentWill unlock timer. App link: ${safeLink}. Zero vault balances or splits are stored in this calendar event.`,
+    `URL:${safeLink}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT1H",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:SilentWill Check-In due soon for Vault #${vaultId}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ];
+  triggerFileDownload(`SilentWill-Vault-${vaultId}-CheckIn.ics`, lines.join("\r\n"), "text/calendar;charset=utf-8");
+  showToast(`Downloaded calendar reminder (.ics) for Vault #${vaultId}`);
+}
+
+function openEmergencyClaimKit({ mode = "story", vaultId = "1", contractAddr = "" } = {}) {
+  const backdrop = $("claim-kit-backdrop");
+  const detailsEl = $("claim-kit-details");
+  if (!backdrop || !detailsEl) return;
+
+  const hasLiveContract = isValidLiveAddress(contractAddr);
+  const safeLink = buildSafeAppLink({ mode: hasLiveContract ? "live" : mode, vaultId, contractAddr });
+  const contractDisplay = hasLiveContract
+    ? contractAddr
+    : "Sandbox Preview (deploy on Chain 97 to attach your live 0x contract)";
+
+  activeClaimKitPayload = {
+    vaultId: String(vaultId || "1"),
+    contractDisplay,
+    network: "BNB Smart Chain Testnet (Chain ID 97)",
+    safeLink,
+  };
+
+  detailsEl.replaceChildren();
+  detailsEl.append(
+    createProfileKvRow("Vault ID", `#${activeClaimKitPayload.vaultId}`),
+    createProfileKvRow("Safe Contract", activeClaimKitPayload.contractDisplay),
+    createProfileKvRow("Network", activeClaimKitPayload.network),
+    createProfileKvRow("Privacy-Safe App Link", activeClaimKitPayload.safeLink),
+    createProfileKvRow("Vault Balance", "[OMITTED FOR PRIVACY]", { locked: true }),
+    createProfileKvRow("Percentage Splits", "[OMITTED FOR PRIVACY]", { locked: true })
+  );
+
+  backdrop.hidden = false;
+  $("btn-print-claim-kit")?.focus();
+}
+
+function closeEmergencyClaimKit() {
+  const backdrop = $("claim-kit-backdrop");
+  if (backdrop) backdrop.hidden = true;
+}
+
+function downloadClaimKitText() {
+  if (!activeClaimKitPayload) return;
+  const p = activeClaimKitPayload;
+  const lines = [
+    "============================================================",
+    "SILENTWILL ZERO-LEAK EMERGENCY CLAIM KIT",
+    "============================================================",
+    `Vault ID:              #${p.vaultId}`,
+    `Safe Contract:         ${p.contractDisplay}`,
+    `Network:               ${p.network}`,
+    `Privacy-Safe App Link: ${p.safeLink}`,
+    "Vault Balance:         [OMITTED FOR PRIVACY]",
+    "Percentage Splits:     [OMITTED FOR PRIVACY]",
+    "",
+    "STEP-BY-STEP RECOVERY INSTRUCTIONS:",
+    "1. Open the Privacy-Safe App Link above in MetaMask, Rabby, or a desktop browser wallet.",
+    "2. Connect your registered Beneficiary or Guardian wallet on BNB Smart Chain Testnet (Chain ID 97).",
+    "3. Open Claim Profile in the top bar (or load the Vault ID above).",
+    "4. If guarded, guardians tap Approve Emergency Unlock; once unlocked, beneficiaries tap Claim My Private Share.",
+    "5. Tap Reveal My Private Values (free signature) to decrypt only your own private payout.",
+    "",
+    "PRIVACY GUARANTEE:",
+    "This card intentionally omits balances, percentages, and private keys.",
+    "============================================================",
+    "",
+  ];
+  triggerFileDownload(
+    `SilentWill-Vault-${p.vaultId}-Emergency-Claim-Kit.txt`,
+    lines.join("\n"),
+    "text/plain;charset=utf-8"
+  );
+  showToast(`Downloaded zero-leak Emergency Claim Kit for Vault #${p.vaultId}`);
+}
+
 async function refreshMyVaultInbox({ silent = true } = {}) {
   if (
     !liveState.account ||
@@ -2278,6 +2909,7 @@ async function refreshMyVaultInbox({ silent = true } = {}) {
   ) {
     liveState.inboxMatches = [];
     renderLiveInbox();
+    updateClaimAlertBanner();
     return;
   }
   try {
@@ -2285,8 +2917,16 @@ async function refreshMyVaultInbox({ silent = true } = {}) {
       vaultAddress: liveState.vaultAddress,
       viewerAddress: liveState.account,
     });
-    liveState.inboxMatches = res.matches || [];
+    const scannedAtSec = Math.floor(Date.now() / 1000);
+    liveState.inboxMatches = (res.matches || []).map((m) => ({ ...m, scannedAtSec }));
+    if (getLiveProfileMatches().length > 0) {
+      alertBannerDismissed = false;
+    }
     renderLiveInbox();
+    updateClaimAlertBanner();
+    if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+      renderClaimProfile();
+    }
 
     const actionable = liveState.inboxMatches.find(
       (m) => m.isBeneficiary && !m.claimed && (m.stateCode === 2 || m.unlockReady)
@@ -2347,6 +2987,10 @@ function clearWalletDisplay(toastMsg = "") {
   syncHeaderWalletUI();
   syncSetupCardUI();
   renderLiveInbox();
+  updateClaimAlertBanner();
+  if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+    renderClaimProfile();
+  }
   if (toastMsg) {
     showToast(toastMsg);
   }
@@ -2674,7 +3318,84 @@ function bindEvents() {
       state.auditorSharedSlot = slotIdx;
       pushLog("ReceiptSharedWithAuditor", `id=1 · slot=${slotIdx + 1} only · siblings stay blocked`);
       renderAll();
+      openAuditorModal(slotIdx);
       showToast(`Shared ONLY Slot ${slotIdx + 1}'s receipt with auditor`);
+    }
+  });
+
+  // Story Mode 1-Click Check-In, Calendar Reminder (.ics) & Zero-Leak Emergency Claim Kit
+  $("btn-story-checkin")?.addEventListener("click", handleStoryCheckIn);
+  $("btn-story-ics")?.addEventListener("click", () => {
+    downloadCheckInIcs({
+      mode: "story",
+      vaultId: "1",
+      contractAddr: liveState.vaultAddress,
+    });
+  });
+  $("btn-story-claim-kit")?.addEventListener("click", () => {
+    openEmergencyClaimKit({
+      mode: "story",
+      vaultId: "1",
+      contractAddr: liveState.vaultAddress,
+    });
+  });
+
+  // Judge Preview Beneficiary Alert toggle in Story Mode Private Lens
+  $("btn-preview-beneficiary-alert")?.addEventListener("click", () => {
+    storyPreviewAlert = !storyPreviewAlert;
+    if (storyPreviewAlert) alertBannerDismissed = false;
+    updateClaimAlertBanner();
+    if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+      renderClaimProfile();
+    }
+    showToast(
+      storyPreviewAlert
+        ? "Previewing Beneficiary Alert banner & Claim Profile flow"
+        : "Hid Beneficiary Alert preview"
+    );
+  });
+
+  // Claim Profile Drawer, Top Notification Banner, Auditor Modal & Claim Kit Modal controls
+  $("btn-claim-profile")?.addEventListener("click", openClaimProfile);
+  $("btn-alert-open-profile")?.addEventListener("click", openClaimProfile);
+  $("btn-alert-dismiss")?.addEventListener("click", () => {
+    alertBannerDismissed = true;
+    updateClaimAlertBanner();
+  });
+  $("btn-close-claim-profile")?.addEventListener("click", closeClaimProfile);
+  $("claim-profile-backdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("claim-profile-backdrop")) closeClaimProfile();
+  });
+  $("btn-profile-rescan")?.addEventListener("click", async () => {
+    setBtnBusy("btn-profile-rescan", true, "Scanning...");
+    try {
+      await refreshMyVaultInbox({ silent: false });
+      renderClaimProfile();
+    } finally {
+      setBtnBusy("btn-profile-rescan", false);
+    }
+  });
+
+  $("btn-close-auditor-modal")?.addEventListener("click", closeAuditorModal);
+  $("auditor-modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("auditor-modal-backdrop")) closeAuditorModal();
+  });
+
+  $("btn-close-claim-kit")?.addEventListener("click", closeEmergencyClaimKit);
+  $("claim-kit-backdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("claim-kit-backdrop")) closeEmergencyClaimKit();
+  });
+  $("btn-print-claim-kit")?.addEventListener("click", () => window.print());
+  $("btn-download-claim-kit")?.addEventListener("click", downloadClaimKitText);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if ($("claim-kit-backdrop") && !$("claim-kit-backdrop").hidden) {
+      closeEmergencyClaimKit();
+    } else if ($("auditor-modal-backdrop") && !$("auditor-modal-backdrop").hidden) {
+      closeAuditorModal();
+    } else if ($("claim-profile-backdrop") && !$("claim-profile-backdrop").hidden) {
+      closeClaimProfile();
     }
   });
 
@@ -3115,6 +3836,11 @@ function bindEvents() {
       }
     }
 
+    const ownerSafetyBar = $("live-owner-safety-bar");
+    if (ownerSafetyBar) {
+      ownerSafetyBar.hidden = !(meta.viewerIsGrantor && (meta.stateCode === 0 || meta.stateCode === 1));
+    }
+
     syncClaimModeLayout();
 
     const clockOffset = Number.isFinite(meta.chainNow)
@@ -3140,6 +3866,20 @@ function bindEvents() {
             left > 0 ? `Scheduled unlock in ${left}s` : "Unlock time reached: ready to unlock";
         } else {
           $("live-meta-unlock").textContent = `Guardians: ${meta.triggerApprovals}/${meta.guardianThreshold} approvals`;
+        }
+      }
+
+      if ($("live-checkin-due")) {
+        if (meta.stateCode === 1) {
+          const left = Math.max(0, meta.triggerInitiatedAt + meta.vetoWindow - nowSec);
+          $("live-checkin-due").textContent =
+            left > 0 ? `Check in within ${formatDurationShort(left)} to veto` : "Veto window elapsed";
+        } else if (meta.unlockTime > 0) {
+          const left = Math.max(0, meta.unlockTime - nowSec);
+          $("live-checkin-due").textContent =
+            left > 0 ? `Next check-in due in ${formatDurationShort(left)}` : "Unlock timer reached";
+        } else {
+          $("live-checkin-due").textContent = `Routine heartbeat check-in · ${meta.syncCount} syncs logged`;
         }
       }
 
@@ -3803,6 +4543,7 @@ function bindEvents() {
       renderProofCard(proofData || PROOF_FALLBACK);
       showToast(`Emergency unlock cancelled on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
+      refreshMyVaultInbox({ silent: true }).catch(() => {});
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
@@ -3810,6 +4551,64 @@ function bindEvents() {
       setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-veto", false);
     }
+  });
+
+  $("btn-live-checkin")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-checkin", true, "Checking in...");
+    try {
+      const acct = requireConnectedAccount();
+      const vaultAddr = requireVaultAddress();
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      setFheStepper("live-manage-fhe-stepper", 0);
+      // Sending [0,0,0,0] logs an identical syncTrust() heartbeat while FHE.select preserves encrypted splits untouched.
+      const res = await syncLiveTrust({
+        walletAddress: acct,
+        vaultAddress: vaultAddr,
+        vaultId,
+        weightsBps: [0, 0, 0, 0],
+        onStage: (msg, stageIdx) => {
+          if (typeof stageIdx === "number") setFheStepper("live-manage-fhe-stepper", stageIdx);
+          setLiveProgress("live-manage-progress", msg);
+        },
+      });
+      clearLiveDecryptedResults();
+      pushLiveProof(`check-in via syncTrust #${vaultId}`, res.txHash, "Heartbeat check-in, splits preserved");
+      renderProofCard(proofData || PROOF_FALLBACK);
+      showToast(`Checked in on Vault #${vaultId} via syncTrust()`);
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
+      refreshMyVaultInbox({ silent: true }).catch(() => {});
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setFheStepper("live-manage-fhe-stepper", -1);
+      setLiveProgress("live-manage-progress", "");
+      setBtnBusy("btn-live-checkin", false);
+    }
+  });
+
+  $("btn-live-ics")?.addEventListener("click", () => {
+    const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+    const meta = liveState.vaultMeta;
+    let dueDate = null;
+    if (meta && meta.unlockTime > 0) {
+      const targetMs = Math.max(Date.now() + 3600 * 1000, meta.unlockTime * 1000 - 24 * 3600 * 1000);
+      dueDate = new Date(targetMs);
+    }
+    downloadCheckInIcs({
+      mode: "live",
+      vaultId,
+      contractAddr: liveState.vaultAddress,
+      dueDate,
+    });
+  });
+
+  $("btn-live-claim-kit")?.addEventListener("click", () => {
+    const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+    openEmergencyClaimKit({
+      mode: "live",
+      vaultId,
+      contractAddr: liveState.vaultAddress,
+    });
   });
 
   $("btn-live-approve-trigger")?.addEventListener("click", async () => {
@@ -3823,6 +4622,7 @@ function bindEvents() {
       pushLiveProof(`approveTrigger #${vaultId}`, res.txHash, "Guardian quorum vote");
       showToast(`Guardian approval recorded on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
+      refreshMyVaultInbox({ silent: true }).catch(() => {});
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {

@@ -3853,6 +3853,488 @@ body.is-tour-active .mobile-action-bar {
   border-color: rgba(209, 169, 84, 0.32);
 }
 
+/* Header Claim Profile button & pulsing notification dot */
+.claim-profile-btn {
+  position: relative;
+}
+
+.notif-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 3px rgba(209, 169, 84, 0.25);
+  flex-shrink: 0;
+  animation: notifPulse 1.8s ease-in-out infinite;
+}
+
+.notif-dot[hidden] {
+  display: none;
+}
+
+.notif-dot.is-inline {
+  background: var(--jade);
+  box-shadow: 0 0 0 3px rgba(54, 170, 128, 0.25);
+}
+
+@keyframes notifPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: 0.72; }
+}
+
+/* Top Beneficiary / Guardian Notification Banner */
+.claim-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(54, 170, 128, 0.14) 0%, rgba(209, 169, 84, 0.12) 100%);
+  border: 1px solid rgba(54, 170, 128, 0.42);
+  box-shadow: 0 10px 28px rgba(4, 9, 14, 0.28);
+}
+
+.claim-alert-banner[hidden] {
+  display: none;
+}
+
+.claim-alert-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.claim-alert-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.claim-alert-cta {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 0.82rem;
+}
+
+.claim-alert-close {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 4px 10px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* 1-Click Check-In, Calendar Reminder (.ics) & Claim Kit Bar */
+.safety-tools-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.safety-tools-bar[hidden] {
+  display: none;
+}
+
+.safety-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.safety-tools-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.safety-tools-actions .secondary-btn,
+.safety-tools-actions .ghost-btn {
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 0.8rem;
+}
+
+/* Live 4-Slot Ciphertext Re-Randomization Diff */
+.cipher-diff-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 13, 18, 0.56);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cipher-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cipher-diff-tag {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--gold);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(209, 169, 84, 0.3);
+}
+
+.cipher-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cipher-diff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(23, 26, 33, 0.65);
+  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.cipher-diff-row.is-rerandomized {
+  animation: receiptPulse 1500ms var(--ease-out) forwards;
+}
+
+.cipher-diff-slot {
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+
+.cipher-diff-hex {
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.cipher-diff-arrow {
+  color: var(--gold);
+  margin: 0 5px;
+}
+
+.cipher-diff-badge {
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--jade-soft);
+  color: #65cfa8;
+}
+
+/* Story Mode Judge Preview Toggle inside Private Lens */
+.preview-alert-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-alert-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+.preview-alert-btn.is-active {
+  border-color: rgba(54, 170, 128, 0.55);
+  background: var(--jade-soft);
+  color: #65cfa8;
+}
+
+/* Shared Modal & Slide-Over Drawer Backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 8, 12, 0.74);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+#claim-profile-backdrop {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.profile-drawer {
+  width: min(460px, 100vw);
+  height: 100%;
+  max-height: 100svh;
+  overflow-y: auto;
+  padding: 20px;
+  background: var(--surface);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -16px 0 42px rgba(4, 6, 12, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-card {
+  width: min(560px, 100%);
+  max-height: min(88svh, 760px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 64px rgba(4, 6, 12, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.claim-kit-card {
+  width: min(620px, 100%);
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+/* Claim Profile Drawer Cards */
+.claim-profile-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.claim-profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-vault-card {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-vault-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-vault-head strong {
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+
+.profile-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.profile-vault-actions .primary-btn,
+.profile-vault-actions .secondary-btn,
+.profile-vault-actions .ghost-btn {
+  width: auto;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+}
+
+.profile-empty {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tag-locked {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #eb8f85;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(217, 83, 79, 0.14);
+  border: 1px solid rgba(217, 83, 79, 0.34);
+}
+
+/* Interactive Scoped Auditor View Modal */
+.auditor-receipt-box {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: rgba(54, 170, 128, 0.1);
+  border: 1px solid rgba(54, 170, 128, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Zero-Leak Printable Emergency Claim Kit */
+.claim-kit-sheet {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid rgba(209, 169, 84, 0.34);
+}
+
+.claim-kit-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.claim-kit-sheet-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.claim-kit-steps h4 {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.claim-kit-steps ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .topbar,
+  .main-container,
+  .mobile-action-bar,
+  .mobile-dock,
+  .toast-region,
+  .site-footer,
+  .spotlight-stage,
+  .guide-backdrop,
+  #claim-profile-backdrop,
+  #auditor-modal-backdrop,
+  .no-print {
+    display: none !important;
+  }
+  #claim-kit-backdrop {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  #claim-kit-modal {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .claim-kit-sheet {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1.5px solid #222222 !important;
+    padding: 20px !important;
+  }
+  .claim-kit-sheet *,
+  .claim-kit-sheet .kv-key,
+  .claim-kit-sheet .kv-val,
+  .claim-kit-sheet .field-help,
+  .claim-kit-sheet li {
+    color: #111111 !important;
+    border-color: #cccccc !important;
+  }
+}
+
 /* Reduced motion accessibility (Must rule) */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -3869,6 +4351,8 @@ body.is-tour-active .mobile-action-bar {
   .skel-line,
   .skel-box,
   .spotlight-ring,
+  .notif-dot,
+  .cipher-diff-row.is-rerandomized,
   .fhe-step.is-active .fhe-step-dot,
   .kv-row.is-receipt-pulse {
     animation: none !important;
