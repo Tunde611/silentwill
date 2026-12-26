@@ -593,6 +593,25 @@
           </p>
         </div>
 
+        <!-- PRIVACY-SAFE SHARED LINK & AUTO-DETECTED SAFES INBOX (Hidden unless opened via link or wallet matches a safe) -->
+        <div class="surface-card vault-wire-card live-inbox-card" id="live-inbox-card" hidden>
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title" id="live-inbox-title">Your Safes</h3>
+              <p class="panel-desc" id="live-inbox-desc">Only safes where your connected wallet is listed appear here. Dollar amounts and splits stay encrypted.</p>
+            </div>
+            <div class="balance-strip-actions">
+              <button type="button" class="ghost-btn" id="btn-inbox-rescan">Scan</button>
+              <button type="button" class="ghost-btn" id="btn-inbox-show-creator" hidden>Create My Own Safe</button>
+            </div>
+          </div>
+          <div class="live-inbox-connect" id="live-inbox-connect" hidden>
+            <p class="field-help">This safe link contains zero wallet addresses or amounts. Connect your wallet to check whether you can claim or approve.</p>
+            <button type="button" class="primary-btn" id="btn-inbox-connect">Connect Wallet to Check My Role</button>
+          </div>
+          <div class="live-inbox-list" id="live-inbox-list"></div>
+        </div>
+
         <!-- STEP 1: CONNECT & GET READY -->
         <div class="surface-card vault-wire-card" id="live-step-setup">
           <div class="panel-header">
@@ -861,6 +880,7 @@
             </div>
             <div class="balance-strip-actions">
               <span class="live-pill" id="live-meta-state">Active</span>
+              <button type="button" class="secondary-btn" id="btn-live-copy-link">Copy Safe Link</button>
               <button type="button" class="ghost-btn" id="btn-live-refresh-vault">Refresh</button>
             </div>
           </div>
@@ -896,6 +916,8 @@
             <button type="button" class="primary-btn" id="btn-live-claim" hidden>Claim My Private Share</button>
             <button type="button" class="primary-btn" id="btn-live-decrypt-vault">Reveal My Private Values</button>
           </div>
+
+          <p class="field-help live-mt-sm" id="live-role-tip" hidden></p>
 
           <p class="live-progress-line live-mt-sm" id="live-manage-progress" hidden role="status"></p>
 

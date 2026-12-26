@@ -3,7 +3,20 @@
 function sanitizeUrlWalletParams() {
   try {
     const url = new URL(window.location.href);
-    const sensitive = ["wallet", "address", "addr", "account", "user", "connected", "signer"];
+    const sensitive = [
+      "wallet",
+      "address",
+      "addr",
+      "account",
+      "user",
+      "connected",
+      "signer",
+      "role",
+      "slot",
+      "heir",
+      "recipient",
+      "amount",
+    ];
     let dirty = false;
     for (const key of sensitive) {
       if (url.searchParams.has(key)) {

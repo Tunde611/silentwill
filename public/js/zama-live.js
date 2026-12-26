@@ -7,6 +7,8 @@ export const OFFICIAL_CUSDC_MOCK = "0xbD875FBC6048461f703691793049Da082CeF9e78";
 export const BSC_TESTNET_RPC = "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
 export const BSC_TESTNET_EXPLORER = "https://testnet.bscscan.com";
 export const ZERO_HANDLE = "0x" + "0".repeat(64);
+// Optional shared BNB Testnet SilentWillVault contract address (empty until a shared default is set)
+export const DEFAULT_VAULT_CONTRACT = "";
 
 const ERC20_MINT_ABI = [
   {
@@ -630,7 +632,7 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
     : "";
   const idBig = BigInt(vaultId);
 
-  const [meta, principalHandle, w0, w1, w2, w3, claimed0, claimed1, claimed2, claimed3, slotInfo] =
+  const [meta, principalHandle, w0, w1, w2, w3, claimed0, claimed1, claimed2, claimed3, slotInfo, latestBlock] =
     await Promise.all([
       publicClient.readContract({ address: vaultAddr, abi: artifact.abi, functionName: "getVaultMeta", args: [idBig] }),
       publicClient.readContract({ address: vaultAddr, abi: artifact.abi, functionName: "getEncryptedPrincipal", args: [idBig] }),
@@ -650,6 +652,7 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
             args: [idBig, viewerAddr],
           })
         : Promise.resolve([false, 0]),
+      publicClient.getBlock().catch(() => null),
     ]);
 
   const [isBeneficiary, mySlot] = slotInfo;
@@ -665,6 +668,7 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
   return {
     vaultId: idBig.toString(),
     vaultAddress: vaultAddr,
+    chainNow: latestBlock?.timestamp !== undefined ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000),
     grantor: meta[0],
     auditor: meta[1],
     presetType: Number(meta[2]),
@@ -694,6 +698,139 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
     myShareHandle: String(myShareHandle),
     myReceiptHandle: String(myReceiptHandle),
   };
+}
+
+export async function scanMyLiveVaults({ vaultAddress, viewerAddress, maxScan = 25 }) {
+  const mod = await loadBundle();
+  const artifact = await loadVaultArtifact();
+  const publicClient = await getReadClient();
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
+  const viewerAddr = normalizeLiveAddress(mod, viewerAddress, "viewer address");
+  const viewerLower = viewerAddr.toLowerCase();
+
+  const [nextIdRaw, latestBlock] = await Promise.all([
+    publicClient.readContract({
+      address: vaultAddr,
+      abi: artifact.abi,
+      functionName: "nextVaultId",
+    }),
+    publicClient.getBlock().catch(() => null),
+  ]);
+
+  const chainNow =
+    latestBlock?.timestamp !== undefined ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000);
+  const totalVaults = Number(BigInt(nextIdRaw) - 1n);
+  if (!Number.isFinite(totalVaults) || totalVaults <= 0) {
+    return { totalVaults: 0, chainNow, matches: [] };
+  }
+
+  const startId = Math.max(1, totalVaults - Math.max(1, Number(maxScan || 25)) + 1);
+  const ids = [];
+  for (let id = totalVaults; id >= startId; id--) ids.push(id);
+
+  const matches = [];
+  const batchSize = 6;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const chunk = ids.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(
+      chunk.map((id) =>
+        publicClient
+          .readContract({
+            address: vaultAddr,
+            abi: artifact.abi,
+            functionName: "getVaultMeta",
+            args: [BigInt(id)],
+          })
+          .then((meta) => ({ id, meta }))
+      )
+    );
+
+    const roleRows = [];
+    for (const item of settled) {
+      if (item.status !== "fulfilled") continue;
+      const { id, meta } = item.value;
+      const isOwner = meta[0].toLowerCase() === viewerLower;
+      const slotIndex = meta[15].findIndex((a) => a.toLowerCase() === viewerLower);
+      const isBeneficiary = slotIndex >= 0;
+      const guardianCount = Number(meta[11]);
+      const isGuardian = meta[16].slice(0, guardianCount).some((g) => g.toLowerCase() === viewerLower);
+      if (!isOwner && !isBeneficiary && !isGuardian) continue;
+      roleRows.push({ id, meta, isOwner, isBeneficiary, slotIndex, isGuardian });
+    }
+
+    const claimedResults = await Promise.allSettled(
+      roleRows.map((row) =>
+        row.isBeneficiary
+          ? publicClient.readContract({
+              address: vaultAddr,
+              abi: artifact.abi,
+              functionName: "hasSlotClaimed",
+              args: [BigInt(row.id), row.slotIndex],
+            })
+          : Promise.resolve(false)
+      )
+    );
+
+    roleRows.forEach((row, idx) => {
+      const { id, meta, isOwner, isBeneficiary, slotIndex, isGuardian } = row;
+      const claimed = claimedResults[idx]?.status === "fulfilled" ? Boolean(claimedResults[idx].value) : false;
+      const stateCode = Number(meta[3]);
+      const unlockTime = Number(meta[6]);
+      const vetoWindow = Number(meta[8]);
+      const triggerInitiatedAt = Number(meta[9]);
+      const guardianThreshold = Number(meta[10]);
+      const unlockReady =
+        (stateCode === 0 && unlockTime > 0 && chainNow >= unlockTime) ||
+        (stateCode === 1 && chainNow >= triggerInitiatedAt + vetoWindow);
+
+      let statusText = stateCode === 2 ? "Unlocked" : "Locked (Encrypted)";
+      let tone = "muted";
+      let priority = 4;
+      if (isBeneficiary && stateCode === 2 && !claimed) {
+        statusText = "Ready to Claim";
+        tone = "ready";
+        priority = 1;
+      } else if (unlockReady && (isBeneficiary || isOwner || isGuardian)) {
+        statusText = "Ready to Unlock";
+        tone = "ready";
+        priority = 2;
+      } else if (isGuardian && stateCode === 0 && guardianThreshold > 0) {
+        statusText = "Guardian Vote Open";
+        tone = "warn";
+        priority = 3;
+      } else if (isOwner && stateCode === 1) {
+        statusText = "Veto Window Active";
+        tone = "warn";
+        priority = 3;
+      } else if (isBeneficiary && claimed) {
+        statusText = "Claimed";
+        tone = "done";
+        priority = 5;
+      } else if (stateCode === 3) {
+        statusText = "Cancelled";
+        tone = "muted";
+        priority = 6;
+      }
+
+      matches.push({
+        vaultId: String(id),
+        stateCode,
+        stateLabel: STATE_NAMES[stateCode] || "Unknown",
+        isOwner,
+        isBeneficiary,
+        slotIndex,
+        claimed,
+        isGuardian,
+        unlockReady,
+        statusText,
+        tone,
+        priority,
+      });
+    });
+  }
+
+  matches.sort((a, b) => a.priority - b.priority || Number(b.vaultId) - Number(a.vaultId));
+  return { totalVaults, chainNow, matches };
 }
 
 export async function decryptLiveVaultState({ walletAddress, vaultAddress, vaultState }) {
@@ -728,9 +865,12 @@ export async function decryptLiveVaultState({ walletAddress, vaultAddress, vault
   }
 
   if (items.length === 0) {
-    throw new Error(
-      "No ACL-authorized encrypted values are available for this wallet yet. Switch to the vault grantor or a beneficiary slot."
-    );
+    if (!vaultState.viewerIsGrantor && vaultState.viewerIsBeneficiary && vaultState.stateCode < 2) {
+      throw new Error(
+        "Your share stays encrypted until this safe unlocks. Nobody can peek at percentages or amounts beforehand."
+      );
+    }
+    throw new Error("Your wallet is not authorized to decrypt private values on this vault.");
   }
 
   const clearMap = await sdk.decryption.decryptValues(items);

@@ -3627,6 +3627,65 @@ body.is-tour-active .mobile-action-bar {
   gap: 10px;
 }
 
+/* Privacy-safe shared safe link & auto-detected safes inbox */
+.live-inbox-card {
+  border-color: rgba(209, 169, 84, 0.36);
+}
+
+.live-inbox-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.live-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-inbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.live-inbox-row.is-active-vault {
+  border-color: rgba(209, 169, 84, 0.5);
+}
+
+.live-inbox-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.live-inbox-meta strong {
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.live-inbox-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.live-pill.is-ready {
+  background: var(--gold-soft);
+  color: var(--gold-hover);
+  border-color: rgba(209, 169, 84, 0.42);
+}
+
 /* Reduced motion accessibility (Must rule) */
 @media (prefers-reduced-motion: reduce) {
   *,
