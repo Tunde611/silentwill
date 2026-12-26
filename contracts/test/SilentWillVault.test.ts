@@ -193,7 +193,7 @@ describe("SilentWillVault (Zama FHEVM)", async function () {
     await publicClient.transport.request({ method: "evm_mine", params: [] });
     await vault.write.activateVault([1n]);
 
-    // All 4 heirs claim — including 0% heir3
+    // All 4 heirs claim, including 0% heir3
     const heirs = [heir0, heir1, heir2, heir3];
     let totalPaid = 0n;
     for (let i = 0; i < heirs.length; i++) {

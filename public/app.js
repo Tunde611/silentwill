@@ -69,6 +69,9 @@ let autoBalance = true;
 let ledgerFilter = "";
 let primaryBusy = false;
 let skeletonTimer = null;
+let storyRecipientCount = 2;
+let storyShowZeroSlots = false;
+let storyGuardianCount = 3;
 const glideTimers = new WeakMap();
 
 // Strictly in-memory live BSC Testnet session state (never written to URL, cookies, or localStorage)
@@ -80,6 +83,15 @@ const liveState = {
   vaultMeta: null,
   unlockTimer: null,
   proofTxs: [],
+  setupExpanded: false,
+  prepAmount: "500",
+  recipientCount: 2,
+  guardianCount: 0,
+  guardianThreshold: 1,
+  unlockSeconds: 60,
+  vetoSeconds: 30,
+  lastBalances: null,
+  decryptedCUsdc: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -397,6 +409,9 @@ function renderPresets() {
     btn.addEventListener("click", async () => {
       stopVetoTimer();
       state = await createInitialState(idx);
+      const nonZeroCount = state.draftWeightsBps.filter((w) => w > 0).length;
+      storyRecipientCount = Math.max(1, Math.min(4, nonZeroCount || 2));
+      storyShowZeroSlots = false;
       $("vault-amount-input").value = (Number(state.amountMicro) / 1_000_000).toString();
       renderAll({ decryptAnim: true });
       showToast(`Loaded "${p.title}" preset`);
@@ -450,13 +465,26 @@ function setAutoBalance(nextOn, { animate = true } = {}) {
 function rebalanceWeights(changedIdx, nextVal) {
   const clamped = Math.max(0, Math.min(TOTAL_BPS, Math.round(nextVal / 100) * 100));
   const next = [...state.draftWeightsBps];
+  if (storyRecipientCount <= 1 && changedIdx === 0) {
+    next[0] = TOTAL_BPS;
+    next[1] = 0;
+    next[2] = 0;
+    next[3] = 0;
+    state.draftWeightsBps = next;
+    return;
+  }
   next[changedIdx] = clamped;
   const remainingTarget = TOTAL_BPS - clamped;
-  const otherIdxs = [0, 1, 2, 3].filter((idx) => idx !== changedIdx);
+  const activePool = [0, 1, 2, 3].filter((idx) => idx < storyRecipientCount || next[idx] > 0);
+  const otherIdxs = activePool.filter((idx) => idx !== changedIdx);
+  if (otherIdxs.length === 0) {
+    next[changedIdx] = TOTAL_BPS;
+    state.draftWeightsBps = next;
+    return;
+  }
   const currentOtherSum = otherIdxs.reduce((acc, idx) => acc + next[idx], 0);
 
   if (currentOtherSum <= 0) {
-    // Distribute remainder into first available sibling slot (Slot 0 if not changed, else Slot 1)
     const fallback = otherIdxs[0];
     otherIdxs.forEach((idx) => {
       next[idx] = idx === fallback ? remainingTarget : 0;
@@ -473,7 +501,6 @@ function rebalanceWeights(changedIdx, nextVal) {
         allocated += capped;
       }
     });
-    // Guarantee exact 10,000 bps sum after rounding
     const drift = TOTAL_BPS - next.reduce((a, b) => a + b, 0);
     if (drift !== 0) {
       const adjustIdx = otherIdxs.find((idx) => next[idx] + drift >= 0) ?? otherIdxs[0];
@@ -516,8 +543,8 @@ function syncAllocationReadouts() {
     vn.hidden = false;
     $("alloc-validation-text").textContent =
       vCheck.sum > TOTAL_BPS
-        ? `Your split adds up to ${d}% over 100%. Adjust a slider — or tap Save anyway to see SilentWill safely ignore the mistake without leaking anything.`
-        : `Your split adds up to ${d}% under 100%. Adjust a slider — or tap Save anyway to see SilentWill safely ignore the mistake without leaking anything.`;
+        ? `Your split adds up to ${d}% over 100%. Adjust a slider, or tap Save anyway to see SilentWill safely ignore the mistake without leaking anything.`
+        : `Your split adds up to ${d}% under 100%. Adjust a slider, or tap Save anyway to see SilentWill safely ignore the mistake without leaking anything.`;
   } else {
     vn.hidden = true;
   }
@@ -529,13 +556,25 @@ function renderAllocationUI() {
   $("hero-total").textContent = totalStr;
   $("vault-total-upfront").textContent = `Total locked: ${totalStr}`;
 
+  // Sync recipient count pill state
+  document.querySelectorAll("[data-story-recipients]").forEach((btn) => {
+    btn.classList.toggle("is-active", Number(btn.dataset.storyRecipients) === storyRecipientCount);
+  });
+
   const { valid } = isWeightsSumValid(state.draftWeightsBps);
   const slotsWrap = $("slots-sliders");
   slotsWrap.innerHTML = "";
   const p = preset();
   const estShares = valid ? computeExactShares(state.amountMicro, state.draftWeightsBps) : null;
+  let hiddenZeroCount = 0;
 
   p.slots.forEach((slot, i) => {
+    const isVisible = i < storyRecipientCount || state.draftWeightsBps[i] > 0 || storyShowZeroSlots;
+    if (!isVisible) {
+      hiddenZeroCount += 1;
+      return;
+    }
+
     const pct = (state.draftWeightsBps[i] / 100).toFixed(1);
     const estText = estShares ? ` · ${formatMicroUSDC(estShares[i])}` : "";
 
@@ -599,8 +638,8 @@ function renderAllocationUI() {
       const nextVal = Number(e.target.value);
       const now = performance.now();
       const dt = Math.max(12, now - lastTs);
-      const velocity = (nextVal - lastVal) / dt; // bps per ms
-      const tilt = -velocity * 0.55; // trails behind drag direction like a physical pendulum
+      const velocity = (nextVal - lastVal) / dt;
+      const tilt = -velocity * 0.55;
       lastVal = nextVal;
       lastTs = now;
 
@@ -628,30 +667,72 @@ function renderAllocationUI() {
     slotsWrap.appendChild(row);
   });
 
+  const toggleZeroBtn = $("btn-story-toggle-zero");
+  if (toggleZeroBtn) {
+    const unusedSlots = Math.max(0, 4 - storyRecipientCount);
+    if (unusedSlots === 0) {
+      toggleZeroBtn.hidden = true;
+    } else {
+      toggleZeroBtn.hidden = false;
+      toggleZeroBtn.textContent = storyShowZeroSlots
+        ? `Hide extra 0% slots (${unusedSlots})`
+        : `Show hidden 0% slots (${hiddenZeroCount || unusedSlots})`;
+    }
+  }
+
   syncAllocationReadouts();
+}
+
+function storyGuardianThreshold() {
+  if (storyGuardianCount <= 0) return 0;
+  if (storyGuardianCount === 1) return 1;
+  return 2;
 }
 
 function renderGuardians() {
   const p = preset();
-  const status = $("guardian-status-text");
-  status.textContent = `Round #${state.triggerEpoch} · ${state.approvals.length} of 2 agreed`;
-
-  const grid = $("guardian-buttons");
-  grid.innerHTML = "";
-  p.guardians.forEach((g, idx) => {
-    const approved = state.approvals.includes(idx);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `guardian-btn${approved ? " is-approved" : ""}`;
-    btn.disabled = state.vaultState !== "Active" || approved;
-    btn.id = `guardian-btn-${idx}`;
-    btn.innerHTML = `
-      <span>${approved ? "✓ " : ""}${g.label}</span>
-      <span class="guardian-role">${approved ? `Agreed (R#${state.triggerEpoch})` : g.role}</span>
-    `;
-    btn.addEventListener("click", () => handleGuardianApprove(idx));
-    grid.appendChild(btn);
+  const threshold = storyGuardianThreshold();
+  document.querySelectorAll("[data-story-guardians]").forEach((btn) => {
+    btn.classList.toggle("is-active", Number(btn.dataset.storyGuardians) === storyGuardianCount);
   });
+
+  const boxLabel = $("guardian-box-label");
+  const status = $("guardian-status-text");
+  const grid = $("guardian-buttons");
+  const timerBox = $("story-timer-unlock-box");
+  const timerBtn = $("btn-story-timer-unlock");
+
+  if (storyGuardianCount === 0) {
+    if (boxLabel) boxLabel.textContent = "Scheduled timer unlock (0 guardians)";
+    status.textContent = state.vaultState === "Activated" ? "Unlocked" : "Waiting for timer";
+    grid.hidden = true;
+    grid.innerHTML = "";
+    if (timerBox) timerBox.hidden = false;
+    if (timerBtn) timerBtn.disabled = state.vaultState !== "Active";
+  } else {
+    grid.hidden = false;
+    if (timerBox) timerBox.hidden = true;
+    if (boxLabel) {
+      boxLabel.textContent = `Emergency unlock · tap any ${threshold} of ${storyGuardianCount} trusted ${storyGuardianCount === 1 ? "person" : "people"}`;
+    }
+    status.textContent = `Round #${state.triggerEpoch} · ${state.approvals.length} of ${threshold} agreed`;
+
+    grid.innerHTML = "";
+    p.guardians.slice(0, storyGuardianCount).forEach((g, idx) => {
+      const approved = state.approvals.includes(idx);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `guardian-btn${approved ? " is-approved" : ""}`;
+      btn.disabled = state.vaultState !== "Active" || approved;
+      btn.id = `guardian-btn-${idx}`;
+      btn.innerHTML = `
+        <span>${approved ? "✓ " : ""}${g.label}</span>
+        <span class="guardian-role">${approved ? `Agreed (R#${state.triggerEpoch})` : g.role}</span>
+      `;
+      btn.addEventListener("click", () => handleGuardianApprove(idx));
+      grid.appendChild(btn);
+    });
+  }
 
   const vetoBar = $("veto-bar");
   vetoBar.hidden = state.vaultState !== "TriggerPending";
@@ -673,9 +754,10 @@ function renderPrimaryAction() {
   let mobLabel = "Lock Safely";
   let disabled = false;
   let reason = "";
+  const needed = storyGuardianThreshold();
 
   if (state.vaultState === "Cancelled") {
-    label = "Safe Cancelled — Start Over";
+    label = "Safe Cancelled, Start Over";
     mobLabel = "Start Over";
     reason = "All pretend money returned to you. Tap to try another setup.";
   } else if (state.vaultState === "Activated") {
@@ -687,26 +769,30 @@ function renderPrimaryAction() {
       ? "Every penny paid out with exact math and zero leftover dust."
       : "Even a 0% person opens a real sealed envelope so nobody can tell.";
   } else if (state.vaultState === "TriggerPending") {
-    label = "Safety Timer Running…";
+    label = "Safety Timer Running...";
     mobLabel = `Timer (${state.vetoSecondsLeft}s)`;
     disabled = true;
     reason = "Tap Skip Timer & Unlock Now above, or I'm Fine to stop the alarm.";
   } else if (!state.funded) {
     label = `Lock ${formatMicroUSDC(state.amountMicro)} Safely`;
     mobLabel = "Lock Safely";
-    reason = "Step 1: Seals your pretend balance and all 4 percentages inside the safe.";
+    reason = "Seals your pretend balance and all 4 percentages inside the safe.";
   } else if (state.step === 2) {
     label = "Save Secret Split Privately";
     mobLabel = "Save Split";
-    reason = "Saves your new slider split — looks 100% identical publicly to a normal check-in.";
-  } else if (state.step >= 3 && state.approvals.length < 2) {
+    reason = "Saves your new slider split. Publicly, it looks identical to a normal check-in.";
+  } else if (needed === 0) {
     label = "Save Secret Split Privately";
     mobLabel = "Save Split";
-    reason = "Tap any 2 of the 3 trusted people above to test an emergency unlock.";
+    reason = "Tap Simulate Unlock Timer Reached above to test timer unlock, or save a new split.";
+  } else if (state.step >= 3 && state.approvals.length < needed) {
+    label = "Save Secret Split Privately";
+    mobLabel = "Save Split";
+    reason = `Tap any ${needed} of ${storyGuardianCount} trusted ${storyGuardianCount === 1 ? "person" : "people"} above to test an emergency unlock.`;
   } else {
     label = "Save Secret Split Privately";
     mobLabel = "Save Split";
-    reason = "Tap 2 trusted people above to unlock, or test an invalid 105% mistake.";
+    reason = `Tap ${needed} trusted ${needed === 1 ? "person" : "people"} above to unlock, or test an invalid 105% mistake.`;
   }
 
   if (btnLabel) btnLabel.textContent = label;
@@ -717,7 +803,7 @@ function renderPrimaryAction() {
 
   const canCancel = state.vaultState === "Active" || state.vaultState === "TriggerPending";
   cancelBtn.disabled = !canCancel;
-  if (cancelLabel) cancelLabel.textContent = canCancel ? "⚠ Hold to Cancel & Reclaim" : "Cancel Unavailable";
+  if (cancelLabel) cancelLabel.textContent = canCancel ? "Hold to Cancel & Reclaim" : "Cancel Unavailable";
   cancelHint.textContent = canCancel
     ? "Press & hold 1s · releases cleanly if let go early."
     : "Disabled once the safe is unlocked or cancelled.";
@@ -844,13 +930,13 @@ function renderLensPanels({ decryptAnim = false } = {}) {
       dLabel.textContent = "Before Emergency Unlock";
       valueText = "LOCKED · Waits until safe unlocks";
       denied = true;
-      dNote.textContent = "Nobody can peek at their percentage — or tell if you quietly lowered it to 0% — while the safe is still active.";
+      dNote.textContent = "Nobody can peek at their percentage, or tell if you quietly lowered it to 0%, while the safe is still active.";
     } else {
       dLabel.textContent = state.claimed[slotIdx] ? "Your Private Payout" : "Ready in Your Envelope";
       valueText = formatMicroUSDC(state.finalSharesMicro[slotIdx]);
       dNote.textContent =
         state.finalSharesMicro[slotIdx] === 0n
-          ? "Quietly set to $0.00 — publicly it still looked like a real claim so nobody else gets embarrassed or starts drama."
+          ? "Quietly set to $0.00. Publicly it still looked like a real claim so nobody else gets embarrassed or starts drama."
           : "Only this person can see their payout. The other 3 envelopes stay locked.";
       if (state.claimed[slotIdx]) {
         audRow.hidden = false;
@@ -1025,7 +1111,7 @@ async function handleSyncTrust() {
   renderAll({ decryptAnim: true });
   showToast(
     check.valid
-      ? `Sync #${state.syncCount} complete — identical onchain footprint`
+      ? `Sync #${state.syncCount} complete: identical onchain footprint`
       : "Invalid sum blocked silently (FHE.select kept prior splits)"
   );
 }
@@ -1039,20 +1125,21 @@ function stopVetoTimer() {
 
 function handleGuardianApprove(idx) {
   if (state.vaultState !== "Active" || state.approvals.includes(idx)) return;
+  const threshold = Math.max(1, storyGuardianThreshold());
   state.approvals.push(idx);
   pushLog(
     "TriggerApprovalRecorded",
-    `id=1 · epoch=#${state.triggerEpoch} · approvals=${state.approvals.length}/2`
+    `id=1 · epoch=#${state.triggerEpoch} · approvals=${state.approvals.length}/${threshold}`
   );
 
-  if (state.approvals.length >= 2) {
+  if (state.approvals.length >= threshold) {
     state.vaultState = "TriggerPending";
     state.vetoSecondsLeft = 30;
     state.step = 4;
     state.lastCallLabel = "approveTrigger(1) · threshold reached";
     state.lastEventLabel = `TriggerPendingStarted(id=1, epoch=#${state.triggerEpoch})`;
     pushLog("TriggerPendingStarted", `epoch=#${state.triggerEpoch} · safety veto window open`);
-    showToast("2-of-3 quorum reached — safety veto window started");
+    showToast(`${threshold}-of-${storyGuardianCount} quorum reached: safety veto window started`);
 
     stopVetoTimer();
     vetoTimer = setInterval(() => {
@@ -1086,7 +1173,7 @@ async function handleVeto() {
   pushLog("TrustSynced", `id=1 · vetoed trigger · epoch reset to #${state.triggerEpoch}`);
   triggerSyncPulse();
   renderAll();
-  showToast(`Trigger vetoed — reset to Epoch #${state.triggerEpoch}`);
+  showToast(`Trigger vetoed: reset to Epoch #${state.triggerEpoch}`);
 }
 
 async function handleActivate() {
@@ -1102,7 +1189,7 @@ async function handleActivate() {
   pushLog("VaultActivated", "id=1 · shares sealed with exact zero-dust residuary slot 0");
   triggerLiquidSlosh();
   renderAll({ decryptAnim: true });
-  showToast("Vault activated — 4 sealed claim envelopes ready");
+  showToast("Vault activated: 4 sealed claim envelopes ready");
 }
 
 async function handleClaim(slotIdx) {
@@ -1226,7 +1313,7 @@ function initHoldToConfirm() {
     fill.classList.add("is-draining");
     fill.style.transform = "scaleX(0)";
     if (!completed && !btn.disabled && hint) {
-      hint.textContent = "Released early — keep holding for 1s to cancel & reclaim.";
+      hint.textContent = "Released early: keep holding for 1s to cancel & reclaim.";
     }
   };
 
@@ -1317,12 +1404,12 @@ function initOriginMenu() {
         setAutoBalance(false);
         state.draftWeightsBps = [10000, 0, 0, 0];
         renderAllocationUI();
-        showToast("Loaded silent 30% → 0% cut — tap Sync Trust to seal it privately");
+        showToast("Loaded silent 30% → 0% cut. Tap Save Split to seal it privately.");
       } else if (action === "invalid105") {
         setAutoBalance(false);
         state.draftWeightsBps = [6000, 4500, 0, 0];
         renderAllocationUI();
-        showToast("Loaded invalid 105% test — tap Sync Trust to see branchless no-op");
+        showToast("Loaded invalid 105% test. Tap Save Split to see branchless no-op.");
       } else if (action === "odddust") {
         $("vault-amount-input").value = "10000.000003";
         state.amountMicro = parseDollarInputToMicro("10000.000003");
@@ -1340,6 +1427,10 @@ function initOriginMenu() {
       } else if (action === "reset") {
         stopVetoTimer();
         state = await createInitialState(state.presetId);
+        const nonZeroCount = state.draftWeightsBps.filter((w) => w > 0).length;
+        storyRecipientCount = Math.max(1, Math.min(4, nonZeroCount || 2));
+        storyShowZeroSlots = false;
+        storyGuardianCount = 3;
         $("vault-amount-input").value = (Number(state.amountMicro) / 1_000_000).toString();
         triggerLiquidSlosh();
         renderAll({ decryptAnim: true });
@@ -1405,11 +1496,11 @@ function initLedgerSearch() {
   clearBtn.addEventListener("click", () => setExpanded(false));
 }
 
-// First-Visit 12-Step Single-Button Blurred Spotlight & Curved Arrow Tour
+// First-Visit 8-Step Single-Button Blurred Spotlight & Curved Arrow Tour
 const GUIDE_STEPS = [
   {
     title: "Welcome to SilentWill",
-    body: "Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money — tap Start Tour and I'll shine a spotlight on each button one by one.",
+    body: "Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money. Tap Start Tour and I will shine a spotlight on each button one by one.",
     target: null,
     lane: "story",
     mobilePane: "controls",
@@ -1418,23 +1509,23 @@ const GUIDE_STEPS = [
   {
     badge: "Story Cards",
     title: "Pick a real-life story",
-    body: "Tap any of the 3 story cards here (Family Will, Team Bonus, or Tuition Split) to load a different pretend setup into your safe.",
+    body: "Tap any of the 3 story cards here (Family Will, Team Bonus, or Tuition Split) to load a pretend setup into your safe.",
     target: "#preset-family",
     lane: "story",
     mobilePane: "controls",
   },
   {
-    badge: "Amount Box",
-    title: "Pick how much to lock",
-    body: "Type any pretend dollar amount here, or tap the quick chips right underneath ($10,000, $25,000) to fill it in one tap.",
-    target: ".amount-input-wrap",
+    badge: "Claim Count Picker",
+    title: "Choose how many people claim",
+    body: "Pick 1, 2, 3, or 4 people. Unused slots silently stay at 0% onchain so outsiders cannot tell how many real recipients you picked.",
+    target: "#story-recipient-count-picker",
     lane: "story",
     mobilePane: "controls",
   },
   {
     badge: "Auto-keep 100% Switch",
     title: "Keep your split at 100%",
-    body: "Leave this green switch ON and the 4 sliders below will balance themselves automatically. Turn it OFF only to test entering a mistake like 105%.",
+    body: "Leave this green switch ON and sliders balance automatically. Turn it OFF only to test entering a mistake like 105%.",
     target: "#toggle-autobalance",
     lane: "story",
     mobilePane: "controls",
@@ -1442,8 +1533,8 @@ const GUIDE_STEPS = [
   },
   {
     badge: "••• Quick Menu",
-    title: "One-tap test shortcuts",
-    body: "Tap these 3 dots for instant tests — like quietly cutting someone from 30% to 0% or copying a summary. Tap Reset beside it anytime to start fresh.",
+    title: "Shortcuts and Reset",
+    body: "Tap these 3 dots to test quietly cutting someone from 30% to 0%, load the exact-cent test, copy a summary, or reset the demo safe.",
     target: "#btn-vault-menu",
     lane: "story",
     mobilePane: "controls",
@@ -1451,58 +1542,25 @@ const GUIDE_STEPS = [
   {
     badge: "Main Gold Button",
     title: "Your main Next-Step button",
-    body: "Whenever you're ready, tap this gold button. It locks your safe first, then saves secret percentage edits, and later opens envelopes one by one.",
+    body: "Tap this gold button to lock your safe, save secret edits, or open sealed envelopes one by one.",
     target: "#btn-primary-action",
-    lane: "story",
-    mobilePane: "controls",
-  },
-  {
-    badge: "Hold-to-Cancel Button",
-    title: "Hold for 1s to cancel safely",
-    body: "Press and HOLD this red button for 1 full second to cancel the safe and take all money back. Let go early and it drains back so you never cancel by accident.",
-    target: "#btn-cancel-reclaim",
-    lane: "story",
-    mobilePane: "controls",
-  },
-  {
-    badge: "3 Trusted People",
-    title: "Emergency unlock buttons",
-    body: "Tap any 2 of these 3 trusted people to pretend an emergency happened. A safety timer starts so you can tap 'I'm Fine' to cancel or 'Skip Timer' to unlock.",
-    target: "#guardian-buttons",
     lane: "story",
     mobilePane: "controls",
   },
   {
     badge: "Person Switcher",
     title: "See through anyone's eyes",
-    body: "Tap Stranger (Public), Owner (You), or any family member here to compare what strangers see (scrambled codes) vs. what each person can privately unlock.",
+    body: "Tap Stranger (Public), Owner (You), or any person here to compare scrambled public codes vs. private unlocked amounts.",
     target: "[data-role-id='public']",
     lane: "story",
     mobilePane: "lenses",
     pill: true,
   },
   {
-    badge: "Envelope Claim Button",
-    title: "Open private envelopes",
-    body: "After an emergency unlock, each person taps this button to open their sealed payout envelope. Even a 0% person gets a real envelope so nobody knows.",
-    target: "#env-claim-0",
-    lane: "story",
-    mobilePane: "lenses",
-  },
-  {
-    badge: "BSC Testnet Tab",
-    title: "Link-safe real test wallet",
-    body: "Open this tab whenever you want to connect a test wallet. Your address stays inside your browser tab only — copying this website link NEVER leaks your wallet.",
-    target: () => (window.innerWidth >= 960 ? "#nav-testnet" : "#dock-testnet"),
-    lane: "story",
-    mobilePane: "controls",
-    fixed: true,
-  },
-  {
-    badge: "Guide Button",
-    title: "Replay this tour anytime!",
-    body: "You're all set! Tap this gold Guide button in the top bar whenever you want to replay this button-by-button spotlight walkthrough.",
-    target: "#btn-open-guide",
+    badge: "Top-Right Wallet Button",
+    title: "Link-safe real wallet",
+    body: "Connect your wallet from the top bar anytime to try real Zama encryption on BNB Testnet. Your address stays inside this tab only and never leaks in shared links.",
+    target: "#btn-header-wallet",
     lane: "story",
     mobilePane: "controls",
     pill: true,
@@ -1861,7 +1919,130 @@ function sanitizeUrlWalletParams() {
   }
 }
 
-function clearWalletDisplay(message = "") {
+function setLiveProgress(id, message) {
+  const el = $(id);
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = message;
+}
+
+function setHeaderWalletMenuOpen(open) {
+  const btn = $("btn-header-wallet");
+  const menu = $("header-wallet-menu");
+  if (!btn || !menu) return;
+  const shouldOpen = Boolean(open && liveState.account);
+  menu.hidden = !shouldOpen;
+  btn.setAttribute("aria-expanded", String(shouldOpen));
+}
+
+function syncHeaderWalletUI() {
+  const connected = Boolean(liveState.account);
+  const wrongChain = connected && liveState.chainId !== 0 && liveState.chainId !== BSC_TESTNET.chainIdDec;
+
+  const headerBtn = $("btn-header-wallet");
+  const headerDot = $("header-wallet-dot");
+  const headerLabel = $("header-wallet-label");
+  const headerCaret = $("header-wallet-caret");
+  if (headerBtn && headerLabel) {
+    headerBtn.classList.toggle("is-connected", connected);
+    if (headerDot) {
+      headerDot.hidden = !connected;
+      headerDot.classList.toggle("is-warn", wrongChain);
+    }
+    if (headerCaret) headerCaret.hidden = !connected;
+    headerLabel.textContent = connected ? shortHex(liveState.account, 6, 4) : "Connect Wallet";
+    if (!connected) setHeaderWalletMenuOpen(false);
+  }
+
+  const netBtn = $("header-network-btn");
+  const netLabel = $("header-network-label");
+  if (netBtn && netLabel) {
+    netBtn.classList.toggle("is-wrong-chain", wrongChain);
+    netLabel.textContent = wrongChain ? "Wrong Network" : "BNB Testnet";
+  }
+
+  if ($("menu-wallet-full")) {
+    $("menu-wallet-full").textContent = connected ? shortHex(liveState.account, 10, 8) : "Not connected";
+  }
+  if ($("menu-wallet-switch")) {
+    $("menu-wallet-switch").hidden = !wrongChain;
+  }
+  if ($("btn-switch-bsc")) {
+    $("btn-switch-bsc").disabled = !connected || !wrongChain;
+  }
+  if ($("live-connect-box")) $("live-connect-box").hidden = connected;
+  if ($("live-connected-setup")) $("live-connected-setup").hidden = !connected;
+}
+
+function syncSetupCardUI() {
+  const hasWallet = Boolean(liveState.account);
+  const hasContract = isValidLiveAddress(liveState.vaultAddress);
+  const bal = liveState.lastBalances;
+  const hasCUsdc = Boolean(bal && !/^0x0+$/.test(bal.cUsdcHandle));
+  const isOp = Boolean(bal && bal.isOperator);
+  const allReady = hasWallet && hasContract && hasCUsdc && isOp;
+
+  const contractTag = $("live-contract-tag");
+  const contractSummary = $("live-contract-summary");
+  if (contractTag && contractSummary) {
+    contractTag.textContent = hasContract ? "Ready" : "Not deployed";
+    contractTag.classList.toggle("is-ready", hasContract);
+    contractSummary.textContent = hasContract
+      ? `Active contract: ${shortHex(liveState.vaultAddress, 8, 6)}`
+      : "Deploy your own private SilentWillVault contract with 1 click using your tBNB.";
+  }
+
+  const opPill = $("live-operator-pill");
+  if (opPill) {
+    if (hasCUsdc && isOp) {
+      opPill.textContent = "Ready";
+      opPill.classList.add("is-ready");
+    } else if (hasCUsdc && !hasContract) {
+      opPill.textContent = "Deploy contract";
+      opPill.classList.remove("is-ready");
+    } else {
+      opPill.textContent = "Needs setup";
+      opPill.classList.remove("is-ready");
+    }
+  }
+
+  const statusPill = $("live-setup-status-pill");
+  if (statusPill) {
+    statusPill.textContent = allReady ? "Ready" : hasWallet ? "Almost ready" : "Setup needed";
+    statusPill.classList.toggle("is-ok", allReady);
+    statusPill.classList.toggle("is-warn", false);
+  }
+
+  const doneBar = $("live-setup-done-bar");
+  const setupBody = $("live-setup-body");
+  const doneText = $("live-setup-done-text");
+  const toggleBtn = $("btn-live-toggle-setup");
+  if (doneBar && setupBody) {
+    if (allReady && !liveState.setupExpanded) {
+      doneBar.hidden = false;
+      setupBody.hidden = true;
+      if (doneText) {
+        doneText.textContent = `Ready · Safe contract ${shortHex(liveState.vaultAddress, 6, 4)} · Test dollars ready`;
+      }
+      if (toggleBtn) toggleBtn.textContent = "Manage";
+    } else if (allReady && liveState.setupExpanded) {
+      doneBar.hidden = false;
+      setupBody.hidden = false;
+      if (doneText) doneText.textContent = "Setup controls open";
+      if (toggleBtn) toggleBtn.textContent = "Hide";
+    } else {
+      doneBar.hidden = true;
+      setupBody.hidden = false;
+    }
+  }
+}
+
+function clearWalletDisplay(toastMsg = "") {
   resetZamaSession();
   if (liveState.unlockTimer) {
     clearInterval(liveState.unlockTimer);
@@ -1870,23 +2051,23 @@ function clearWalletDisplay(message = "") {
   liveState.account = "";
   liveState.chainId = 0;
   liveState.vaultMeta = null;
-  $("wallet-address-out").textContent = "Not connected";
-  $("wallet-chain-out").textContent = "—";
-  $("wallet-tbnb-out").textContent = "—";
-  if ($("wallet-usdc-out")) $("wallet-usdc-out").textContent = "—";
-  if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = "Locked handle";
-  if ($("live-operator-pill")) {
-    $("live-operator-pill").textContent = "Operator: Not checked";
-    $("live-operator-pill").classList.remove("is-ok", "is-warn");
-  }
-  $("wallet-status-desc").textContent =
-    "No wallet connected yet. On mobile, open this link inside MetaMask or Rabby's built-in browser.";
-  $("btn-switch-bsc").disabled = true;
-  if ($("btn-live-refresh-bal")) $("btn-live-refresh-bal").hidden = true;
-  $("btn-disconnect-wallet").hidden = true;
-  $("switch-hint").textContent = "Connect a wallet first to switch networks.";
-  if (message) {
-    setBanner("wallet-feedback", message, true);
+  liveState.lastBalances = null;
+  liveState.decryptedCUsdc = null;
+  liveState.setupExpanded = false;
+
+  if ($("wallet-tbnb-out")) $("wallet-tbnb-out").textContent = "-";
+  if ($("wallet-usdc-out")) $("wallet-usdc-out").textContent = "-";
+  if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = "Hidden handle";
+  if ($("menu-wallet-tbnb")) $("menu-wallet-tbnb").textContent = "-";
+  if ($("menu-wallet-usdc")) $("menu-wallet-usdc").textContent = "-";
+
+  setLiveProgress("live-setup-progress", "");
+  setLiveProgress("live-create-progress", "");
+  setLiveProgress("live-manage-progress", "");
+  syncHeaderWalletUI();
+  syncSetupCardUI();
+  if (toastMsg) {
+    showToast(toastMsg);
   }
 }
 
@@ -2034,61 +2215,82 @@ function bindEvents() {
     setAutoBalance(!autoBalance);
     showToast(
       autoBalance
-        ? "Auto-balance 100% ON — sliders stay valid automatically"
-        : "Auto-balance OFF — drag freely to test invalid 105% no-op"
+        ? "Auto-keep at 100% ON: sliders balance automatically"
+        : "Auto-keep at 100% OFF: drag freely to test invalid 105% no-op"
     );
   });
 
-  $("btn-primary-action").addEventListener("click", handlePrimaryButton);
-  $("btn-mobile-primary").addEventListener("click", handlePrimaryButton);
-  $("btn-veto-trigger").addEventListener("click", handleVeto);
-  $("btn-fast-forward").addEventListener("click", handleActivate);
+  $("btn-primary-action")?.addEventListener("click", handlePrimaryButton);
+  $("btn-mobile-primary")?.addEventListener("click", handlePrimaryButton);
+  $("btn-veto-trigger")?.addEventListener("click", handleVeto);
+  $("btn-fast-forward")?.addEventListener("click", handleActivate);
 
-  $("btn-reset-demo").addEventListener("click", async () => {
-    stopVetoTimer();
-    state = await createInitialState(state.presetId);
-    $("vault-amount-input").value = (Number(state.amountMicro) / 1_000_000).toString();
-    triggerLiquidSlosh();
-    renderAll({ decryptAnim: true });
-    showToast("Demo vault reset");
+  // Story Mode: Recipient count picker ([1][2][3][4])
+  const DEFAULT_STORY_SPLITS = {
+    1: [10000, 0, 0, 0],
+    2: [7000, 3000, 0, 0],
+    3: [5000, 3000, 2000, 0],
+    4: [4000, 3000, 2000, 1000],
+  };
+  document.querySelectorAll("[data-story-recipients]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const count = Math.max(1, Math.min(4, Number(btn.dataset.storyRecipients) || 2));
+      storyRecipientCount = count;
+      const next = [...state.draftWeightsBps];
+      for (let i = count; i < 4; i++) next[i] = 0;
+      const activeSum = next.slice(0, count).reduce((a, b) => a + b, 0);
+      if (activeSum !== TOTAL_BPS) {
+        state.draftWeightsBps = [...DEFAULT_STORY_SPLITS[count]];
+      } else {
+        state.draftWeightsBps = next;
+      }
+      if (count === 4) storyShowZeroSlots = false;
+      renderAllocationUI();
+      renderDial();
+    });
   });
 
-  $("vault-amount-input").addEventListener("input", (e) => {
+  $("btn-story-toggle-zero")?.addEventListener("click", () => {
+    storyShowZeroSlots = !storyShowZeroSlots;
+    renderAllocationUI();
+  });
+
+  // Story Mode: Guardian count picker ([0][1][2][3])
+  document.querySelectorAll("[data-story-guardians]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const count = Math.max(0, Math.min(3, Number(btn.dataset.storyGuardians)));
+      storyGuardianCount = count;
+      state.approvals = state.approvals.filter((idx) => idx < count);
+      renderGuardians();
+      renderPrimaryAction();
+    });
+  });
+
+  $("btn-story-timer-unlock")?.addEventListener("click", () => {
+    if (state.vaultState === "Active") handleActivate();
+  });
+
+  $("vault-amount-input")?.addEventListener("input", (e) => {
     const micro = parseDollarInputToMicro(e.target.value);
     if (micro > 0n) {
       state.amountMicro = micro;
       renderAllocationUI();
       renderDial();
-      $("mob-action-total").textContent = formatMicroUSDC(state.amountMicro);
+      if ($("mob-action-total")) $("mob-action-total").textContent = formatMicroUSDC(state.amountMicro);
     }
   });
 
   document.querySelectorAll("[data-amount]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      $("vault-amount-input").value = btn.dataset.amount;
+      if ($("vault-amount-input")) $("vault-amount-input").value = btn.dataset.amount;
       state.amountMicro = parseDollarInputToMicro(btn.dataset.amount);
       renderAllocationUI();
       renderDial();
-      $("mob-action-total").textContent = formatMicroUSDC(state.amountMicro);
+      if ($("mob-action-total")) $("mob-action-total").textContent = formatMicroUSDC(state.amountMicro);
     });
   });
 
-  document.querySelectorAll("[data-split]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nums = btn.dataset.split.split(",").map((n) => Number(n) * 100);
-      if (!isWeightsSumValid(nums).valid) {
-        setAutoBalance(false);
-      }
-      state.draftWeightsBps = nums;
-      renderAllocationUI();
-      renderDial();
-      if (!isWeightsSumValid(nums).valid) {
-        showToast("Loaded 105% test split — click Sync Trust to watch branchless no-op");
-      }
-    });
-  });
-
-  $("btn-share-auditor").addEventListener("click", () => {
+  $("btn-share-auditor")?.addEventListener("click", () => {
     if (state.activeRole.startsWith("slot")) {
       const slotIdx = Number(state.activeRole.slice(4));
       state.auditorSharedSlot = slotIdx;
@@ -2111,8 +2313,24 @@ function bindEvents() {
   });
 
   // -------------------------------------------------------------------------
-  // Live BSC Testnet (Chain 97) Real Zama FHE Studio Helpers & Handlers
+  // Live BSC Testnet (Chain 97) Simplified 3-Step Zama FHE Studio
   // -------------------------------------------------------------------------
+  const ZERO_PLACEHOLDERS = [
+    "0x000000000000000000000000000000000000dEa1",
+    "0x000000000000000000000000000000000000dEa2",
+    "0x000000000000000000000000000000000000dEa3",
+    "0x000000000000000000000000000000000000dEa4",
+    "0x000000000000000000000000000000000000dEa5",
+    "0x000000000000000000000000000000000000dEa6",
+  ];
+
+  const DEFAULT_LIVE_PCTS = {
+    1: [100, 0, 0, 0],
+    2: [70, 30, 0, 0],
+    3: [50, 30, 20, 0],
+    4: [40, 30, 20, 10],
+  };
+
   const pushLiveProof = (action, txHash, detail = "") => {
     liveState.proofTxs.unshift({
       action,
@@ -2121,6 +2339,8 @@ function bindEvents() {
       time: nowClock(),
       explorerUrl: txHash ? `${BSC_TESTNET_EXPLORER}/tx/${txHash}` : "",
     });
+    const summary = $("live-proof-summary");
+    if (summary) summary.textContent = `Transaction Proof Log (${liveState.proofTxs.length})`;
     const list = $("live-proof-log");
     if (!list) return;
     list.textContent = "";
@@ -2175,12 +2395,50 @@ function bindEvents() {
     }
   };
 
+  const formatPrepDollarLabel = (val) => {
+    const n = Number(val || 500);
+    return Number.isFinite(n) ? `$${n.toLocaleString("en-US")}` : "$500";
+  };
+
+  const buildLiveBeneficiaries = () => {
+    const active = [];
+    const used = new Set();
+    for (let i = 0; i < liveState.recipientCount; i++) {
+      let addr = $(`live-ben-${i}`)?.value.trim() || "";
+      if (i === 0 && !addr && liveState.account) addr = liveState.account;
+      if (!isValidLiveAddress(addr)) {
+        throw new Error(`Enter a valid 0x wallet address for Person ${i + 1}.`);
+      }
+      const lower = addr.toLowerCase();
+      if (used.has(lower)) {
+        throw new Error(`Each person needs a unique wallet address (duplicate at Person ${i + 1}).`);
+      }
+      used.add(lower);
+      active.push(addr);
+    }
+    const padded = [...active];
+    while (padded.length < 4) {
+      const candidate = ZERO_PLACEHOLDERS.find((p) => !used.has(p.toLowerCase()));
+      if (!candidate) throw new Error("Could not generate a unique privacy slot address.");
+      used.add(candidate.toLowerCase());
+      padded.push(candidate);
+    }
+    return padded;
+  };
+
   const getDraftLiveWeightsBps = () => {
-    const bps = [0, 1, 2, 3].map((i) => {
+    return [0, 1, 2, 3].map((i) => {
+      if (i >= liveState.recipientCount) return 0;
       const num = Number($(`live-pct-${i}`)?.value ?? 0);
       return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
     });
-    return bps;
+  };
+
+  const getEditLiveWeightsBps = () => {
+    return [0, 1, 2, 3].map((i) => {
+      const num = Number($(`live-edit-pct-${i}`)?.value ?? 0);
+      return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
+    });
   };
 
   const updateLiveSplitSum = () => {
@@ -2193,44 +2451,161 @@ function bindEvents() {
     pill.classList.toggle("is-warn", sum !== 10000);
   };
 
+  const updateLiveEditSplitSum = () => {
+    const bps = getEditLiveWeightsBps();
+    const sum = bps.reduce((a, b) => a + b, 0);
+    const pill = $("live-edit-sum-pill");
+    if (!pill) return;
+    pill.textContent = `Total: ${(sum / 100).toFixed(2).replace(/\.00$/, "")}%`;
+    pill.classList.toggle("is-ok", sum === 10000);
+    pill.classList.toggle("is-warn", sum !== 10000);
+  };
+
+  const renderZeroSlotsDrawer = () => {
+    const drawer = $("live-zero-slots-drawer");
+    const summary = $("live-zero-slots-summary");
+    const list = $("live-zero-slots-list");
+    if (!drawer || !summary || !list) return;
+    const unusedCount = Math.max(0, 4 - liveState.recipientCount);
+    if (unusedCount === 0) {
+      drawer.hidden = true;
+      return;
+    }
+    drawer.hidden = false;
+    summary.textContent = `Hidden 0% privacy slots (${unusedCount} auto-padded)`;
+    list.textContent = "";
+
+    const used = new Set();
+    for (let i = 0; i < liveState.recipientCount; i++) {
+      const val = ($(`live-ben-${i}`)?.value.trim() || "").toLowerCase();
+      if (val) used.add(val);
+    }
+    for (let slot = liveState.recipientCount; slot < 4; slot++) {
+      const placeholder = ZERO_PLACEHOLDERS.find((p) => !used.has(p.toLowerCase())) || ZERO_PLACEHOLDERS[slot];
+      used.add(placeholder.toLowerCase());
+      const row = document.createElement("div");
+      row.className = "kv-row";
+      const k = document.createElement("span");
+      k.className = "kv-key";
+      k.textContent = `Hidden Slot ${slot + 1}`;
+      const v = document.createElement("span");
+      v.className = "kv-val mono-dim";
+      v.textContent = `${shortHex(placeholder, 8, 6)} · 0%`;
+      row.append(k, v);
+      list.appendChild(row);
+    }
+  };
+
+  const syncLiveRecipientUI = ({ rebalance = false } = {}) => {
+    const n = liveState.recipientCount;
+    document.querySelectorAll("[data-live-recipients]").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.liveRecipients) === n);
+    });
+    for (let i = 0; i < 4; i++) {
+      const card = $(`live-slot-card-${i}`);
+      if (card) card.hidden = i >= n;
+      if (i >= n && $(`live-pct-${i}`)) $(`live-pct-${i}`).value = "0";
+    }
+    if (rebalance) {
+      const presetPcts = DEFAULT_LIVE_PCTS[n];
+      for (let i = 0; i < n; i++) {
+        const inp = $(`live-pct-${i}`);
+        if (inp) inp.value = String(presetPcts[i]);
+      }
+    }
+    renderZeroSlotsDrawer();
+    updateLiveSplitSum();
+  };
+
+  const syncLiveGuardianUI = () => {
+    const n = liveState.guardianCount;
+    document.querySelectorAll("[data-live-guardians]").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.liveGuardians) === n);
+    });
+    const timerWrap = $("live-timer-wrap");
+    const guardiansGroup = $("live-guardians-group");
+    if (timerWrap) timerWrap.hidden = n > 0;
+    if (guardiansGroup) guardiansGroup.hidden = n === 0;
+
+    if (n > 0) {
+      if (liveState.guardianThreshold < 1 || liveState.guardianThreshold > n) {
+        liveState.guardianThreshold = n === 3 ? 2 : 1;
+      }
+      for (let i = 0; i < 3; i++) {
+        const inp = $(`live-g${i}`);
+        if (inp) inp.hidden = i >= n;
+      }
+      if (liveState.account && $("live-g0") && !$("live-g0").value.trim()) {
+        $("live-g0").value = liveState.account;
+      }
+      const picker = $("live-threshold-picker");
+      if (picker) {
+        picker.textContent = "";
+        for (let t = 1; t <= n; t++) {
+          const pill = document.createElement("button");
+          pill.type = "button";
+          pill.className = `count-pill${liveState.guardianThreshold === t ? " is-active" : ""}`;
+          pill.textContent = `${t} of ${n}`;
+          pill.addEventListener("click", () => {
+            liveState.guardianThreshold = t;
+            syncLiveGuardianUI();
+          });
+          picker.appendChild(pill);
+        }
+      }
+    }
+
+    document.querySelectorAll("[data-unlock-sec]").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.unlockSec) === liveState.unlockSeconds);
+    });
+    document.querySelectorAll("[data-veto-sec]").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.vetoSec) === liveState.vetoSeconds);
+    });
+  };
+
+  const syncLiveDepositLabel = () => {
+    const val = $("live-deposit-amount")?.value || "100";
+    const btn = $("btn-live-create-and-lock");
+    if (btn && !btn.dataset.origLabel) {
+      btn.textContent = `Create & Lock Safe (${formatPrepDollarLabel(val)})`;
+    }
+    document.querySelectorAll("[data-live-deposit]").forEach((chip) => {
+      chip.classList.toggle("is-active", String(chip.dataset.liveDeposit) === String(val));
+    });
+  };
+
   const refreshLiveBalances = async () => {
     if (!liveState.account) return;
     try {
       const bal = await readLiveBalances(liveState.account, liveState.vaultAddress);
-      $("wallet-tbnb-out").textContent = formatTbnb(bal.tbnbWei);
+      liveState.lastBalances = bal;
+      const tbnbText = formatTbnb(bal.tbnbWei);
+      if ($("wallet-tbnb-out")) $("wallet-tbnb-out").textContent = tbnbText;
+      if ($("menu-wallet-tbnb")) $("menu-wallet-tbnb").textContent = tbnbText;
       if ($("wallet-usdc-out")) $("wallet-usdc-out").textContent = `${bal.usdcFormatted} USDCMock`;
+      if ($("menu-wallet-usdc")) $("menu-wallet-usdc").textContent = `${bal.usdcFormatted}`;
       if ($("wallet-cusdc-out")) {
         const isZero = /^0x0+$/.test(bal.cUsdcHandle);
-        $("wallet-cusdc-out").textContent = isZero
-          ? "0.00 (empty handle)"
-          : `${shortHex(bal.cUsdcHandle, 8, 6)} (click Decrypt)`;
-      }
-      const opPill = $("live-operator-pill");
-      if (opPill) {
-        if (!liveState.vaultAddress) {
-          opPill.textContent = "Operator: Attach vault first";
-          opPill.classList.remove("is-ok", "is-warn");
-        } else if (bal.isOperator) {
-          opPill.textContent = "Operator: ✓ Authorized";
-          opPill.classList.add("is-ok");
-          opPill.classList.remove("is-warn");
+        if (liveState.decryptedCUsdc && !isZero) {
+          $("wallet-cusdc-out").textContent = `${liveState.decryptedCUsdc} cUSDCMock`;
+        } else if (isZero) {
+          $("wallet-cusdc-out").textContent = "0.00 (empty)";
         } else {
-          opPill.textContent = "Operator: Not authorized yet";
-          opPill.classList.add("is-warn");
-          opPill.classList.remove("is-ok");
+          $("wallet-cusdc-out").textContent = shortHex(bal.cUsdcHandle, 6, 4);
         }
       }
+      syncSetupCardUI();
     } catch (err) {
-      setBanner("wallet-feedback", `Balance refresh warning: ${friendlyWalletError(err)}`, false);
+      showToast(friendlyWalletError(err), { isError: true });
     }
   };
 
   const requireConnectedAccount = () => {
     if (!liveState.account) {
-      throw new Error("Connect your wallet in Card 1 first.");
+      throw new Error("Connect your wallet first using the top-right Connect Wallet button.");
     }
     if (liveState.chainId !== BSC_TESTNET.chainIdDec) {
-      throw new Error("Switch your wallet to BNB Smart Chain Testnet (Chain ID 97) first.");
+      throw new Error("Switch your wallet to BNB Testnet first.");
     }
     return liveState.account;
   };
@@ -2239,7 +2614,7 @@ function bindEvents() {
     const inputAddr = $("custom-vault-address")?.value.trim() || "";
     const addr = isValidLiveAddress(inputAddr) ? inputAddr : liveState.vaultAddress;
     if (!isValidLiveAddress(addr)) {
-      throw new Error("Click 'Deploy SilentWillVault (1-Click)' or paste a valid deployed vault address in Card 2 first.");
+      throw new Error("Click 'Deploy Safe Contract (1-Click)' or attach a contract address first.");
     }
     liveState.vaultAddress = addr;
     return addr;
@@ -2247,51 +2622,89 @@ function bindEvents() {
 
   const renderLiveVaultMeta = (meta) => {
     liveState.vaultMeta = meta;
-    $("live-meta-state").textContent = `${meta.stateLabel} (Vault #${meta.vaultId})`;
-    $("live-meta-counters").textContent = `syncCount: ${meta.syncCount} · epoch: ${meta.triggerEpoch}`;
+    liveState.vaultId = meta.vaultId;
+    if ($("live-step-manage")) $("live-step-manage").hidden = false;
+    if ($("live-manage-title")) $("live-manage-title").textContent = `3. Vault #${meta.vaultId}`;
+    if ($("live-meta-state")) {
+      $("live-meta-state").textContent = meta.stateLabel;
+      $("live-meta-state").classList.toggle("is-ok", meta.stateCode === 2);
+      $("live-meta-state").classList.toggle("is-warn", meta.stateCode === 1);
+    }
+    if ($("live-meta-counters")) {
+      $("live-meta-counters").textContent = `Updates: ${meta.syncCount} · Round #${meta.triggerEpoch}`;
+    }
+
+    const viewerIsGuardian =
+      Boolean(liveState.account) &&
+      meta.guardians
+        .slice(0, meta.guardianCount)
+        .some((g) => g.toLowerCase() === liveState.account.toLowerCase());
 
     const roles = [];
-    if (meta.viewerIsGrantor) roles.push("Grantor (Owner)");
+    if (meta.viewerIsGrantor) roles.push("Owner");
     if (meta.viewerIsBeneficiary) {
-      roles.push(`Slot ${meta.viewerSlot + 1}${meta.claimed[meta.viewerSlot] ? " (Claimed)" : ""}`);
+      roles.push(`Person ${meta.viewerSlot + 1}${meta.claimed[meta.viewerSlot] ? " (Claimed)" : ""}`);
     }
-    if (
-      liveState.account &&
-      meta.guardians.slice(0, meta.guardianCount).some((g) => g.toLowerCase() === liveState.account.toLowerCase())
-    ) {
-      roles.push("Guardian");
+    if (viewerIsGuardian) roles.push("Guardian");
+    if ($("live-meta-role")) {
+      $("live-meta-role").textContent = roles.length ? roles.join(" · ") : "Public Observer";
     }
-    $("live-meta-role").textContent = roles.length ? roles.join(" · ") : "Public Observer";
-    $("live-meta-handle").textContent = shortHex(meta.principalHandle, 10, 8);
+    if ($("live-meta-handle")) {
+      $("live-meta-handle").textContent = shortHex(meta.principalHandle, 10, 8);
+    }
+
+    const principalEmpty = /^0x0+$/.test(String(meta.principalHandle || ""));
+    if ($("live-finish-deposit-bar")) {
+      $("live-finish-deposit-bar").hidden = !(principalEmpty && meta.stateCode === 0 && meta.viewerIsGrantor);
+    }
 
     const updateCountdown = () => {
       const nowSec = Math.floor(Date.now() / 1000);
-      if (meta.stateCode === 2) {
-        $("live-meta-unlock").textContent = "Unlocked & Activated — ready for private claim()";
-      } else if (meta.stateCode === 1) {
-        const left = Math.max(0, meta.triggerInitiatedAt + meta.vetoWindow - nowSec);
-        $("live-meta-unlock").textContent =
-          left > 0
-            ? `Veto window active: ${left}s left`
-            : "Veto window elapsed — click Activate Vault!";
-      } else if (meta.unlockTime > 0) {
-        const left = Math.max(0, meta.unlockTime - nowSec);
-        $("live-meta-unlock").textContent =
-          left > 0
-            ? `Scheduled unlock in ${left}s`
-            : "Unlock time reached — click Activate Vault!";
-      } else {
-        $("live-meta-unlock").textContent = `Guardians: ${meta.triggerApprovals}/${meta.guardianThreshold} approvals`;
+      const vetoElapsed = meta.stateCode === 1 && nowSec >= meta.triggerInitiatedAt + meta.vetoWindow;
+      const unlockReached = meta.stateCode === 0 && meta.unlockTime > 0 && nowSec >= meta.unlockTime;
+
+      if ($("live-meta-unlock")) {
+        if (meta.stateCode === 2) {
+          $("live-meta-unlock").textContent = "Unlocked and ready for private claims";
+        } else if (meta.stateCode === 1) {
+          const left = Math.max(0, meta.triggerInitiatedAt + meta.vetoWindow - nowSec);
+          $("live-meta-unlock").textContent =
+            left > 0 ? `Safety veto window: ${left}s left` : "Veto window finished: ready to unlock";
+        } else if (meta.unlockTime > 0) {
+          const left = Math.max(0, meta.unlockTime - nowSec);
+          $("live-meta-unlock").textContent =
+            left > 0 ? `Scheduled unlock in ${left}s` : "Unlock time reached: ready to unlock";
+        } else {
+          $("live-meta-unlock").textContent = `Guardians: ${meta.triggerApprovals}/${meta.guardianThreshold} approvals`;
+        }
+      }
+
+      if ($("btn-live-approve-trigger")) {
+        $("btn-live-approve-trigger").hidden = !(
+          meta.stateCode === 0 && viewerIsGuardian && meta.guardianThreshold > 0
+        );
+      }
+      if ($("btn-live-veto")) {
+        $("btn-live-veto").hidden = !(meta.stateCode === 1 && meta.viewerIsGrantor);
+      }
+      if ($("btn-live-activate")) {
+        $("btn-live-activate").hidden = !(vetoElapsed || unlockReached);
+      }
+      if ($("btn-live-claim")) {
+        $("btn-live-claim").hidden = !(
+          meta.stateCode === 2 && meta.viewerIsBeneficiary && !meta.claimed[meta.viewerSlot]
+        );
       }
     };
+
     updateCountdown();
     if (liveState.unlockTimer) clearInterval(liveState.unlockTimer);
     liveState.unlockTimer = setInterval(updateCountdown, 1000);
   };
 
-  const refreshLiveVaultMeta = async () => {
+  const refreshLiveVaultMeta = async (overrideId = "") => {
     const vaultAddr = requireVaultAddress();
-    const vaultId = $("live-vault-id").value.trim() || "1";
+    const vaultId = overrideId || $("live-vault-id")?.value.trim() || liveState.vaultId || "1";
     const meta = await fetchLiveVaultState({
       vaultAddress: vaultAddr,
       vaultId,
@@ -2301,64 +2714,143 @@ function bindEvents() {
     return meta;
   };
 
-  // Sync live split sum & guardians visibility
-  [0, 1, 2, 3].forEach((i) => {
-    $(`live-pct-${i}`)?.addEventListener("input", updateLiveSplitSum);
-  });
-  updateLiveSplitSum();
+  const handleSwitchChain = async () => {
+    try {
+      await switchToBscTestnet();
+      liveState.chainId = BSC_TESTNET.chainIdDec;
+      syncHeaderWalletUI();
+      showToast("Switched to BNB Testnet");
+      if (liveState.account) await refreshLiveBalances();
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    }
+  };
 
-  $("live-release-mode")?.addEventListener("change", (e) => {
-    const mode = e.target.value;
-    $("live-guardians-group").hidden = mode !== "family23";
-  });
-
-  // Lane 2 Wallet & RPC handlers (strictly in-memory; NEVER persisted into URL or storage)
-  $("btn-connect-wallet").addEventListener("click", async () => {
+  const handleWalletConnect = async () => {
     try {
       const info = await connectWallet();
       liveState.account = info.address;
       liveState.chainId = info.chainIdDec;
-      $("wallet-address-out").textContent = shortHex(info.address, 8, 6);
-      $("wallet-chain-out").textContent = `Chain ${info.chainIdDec}${info.chainIdDec === 97 ? " (BSC Testnet ✓)" : ""}`;
-      $("wallet-tbnb-out").textContent = formatTbnb(info.balanceWei);
-      $("wallet-status-desc").textContent = "Wallet connected strictly in this tab. Sharing the page URL never leaks your address.";
-      $("btn-switch-bsc").disabled = info.chainIdDec === BSC_TESTNET.chainIdDec;
-      $("btn-disconnect-wallet").hidden = false;
-      if ($("btn-live-refresh-bal")) $("btn-live-refresh-bal").hidden = false;
-      if (!$("live-ben-0").value.trim()) $("live-ben-0").value = info.address;
-      $("switch-hint").textContent =
-        info.chainIdDec === BSC_TESTNET.chainIdDec
-          ? "Already on BNB Smart Chain Testnet (97)."
-          : "Tap Switch to add or select BNB Smart Chain Testnet (97).";
-      setBanner("wallet-feedback", "Wallet connected locally in this tab.", true);
-      if (info.chainIdDec === BSC_TESTNET.chainIdDec) {
-        refreshLiveBalances();
+      if ($("live-ben-0") && !$("live-ben-0").value.trim()) $("live-ben-0").value = info.address;
+      if ($("live-g0") && !$("live-g0").value.trim()) $("live-g0").value = info.address;
+      if ($("wallet-tbnb-out")) $("wallet-tbnb-out").textContent = formatTbnb(info.balanceWei);
+      if ($("menu-wallet-tbnb")) $("menu-wallet-tbnb").textContent = formatTbnb(info.balanceWei);
+
+      if (info.chainIdDec !== BSC_TESTNET.chainIdDec) {
+        try {
+          await switchToBscTestnet();
+          liveState.chainId = BSC_TESTNET.chainIdDec;
+        } catch {
+          // Leave connected with Wrong Network pill so user can retry switching
+        }
+      }
+
+      syncHeaderWalletUI();
+      renderZeroSlotsDrawer();
+      syncSetupCardUI();
+      showToast("Wallet connected");
+      if (liveState.chainId === BSC_TESTNET.chainIdDec) {
+        await refreshLiveBalances();
       }
     } catch (err) {
-      setBanner("wallet-feedback", friendlyWalletError(err), false);
       showToast(friendlyWalletError(err), { isError: true });
+    }
+  };
+
+  const handleRevealCUsdc = async () => {
+    setBtnBusy("btn-live-decrypt-cusdc", true, "Revealing...");
+    setLiveProgress("live-setup-progress", "Sign the Zama decryption permit in your wallet...");
+    try {
+      const acct = requireConnectedAccount();
+      const res = await decryptMyCUsdcBalance(acct);
+      liveState.decryptedCUsdc = res.formatted;
+      if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = `${res.formatted} cUSDCMock`;
+      showToast(`Private balance: ${res.formatted} cUSDCMock`);
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-setup-progress", "");
+      setBtnBusy("btn-live-decrypt-cusdc", false);
+    }
+  };
+
+  // Global Header Wallet & Network Events
+  $("btn-header-wallet")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!liveState.account) {
+      handleWalletConnect();
+    } else {
+      const menu = $("header-wallet-menu");
+      setHeaderWalletMenuOpen(Boolean(menu && menu.hidden));
     }
   });
 
-  $("btn-live-refresh-bal")?.addEventListener("click", () => refreshLiveBalances());
+  $("header-network-btn")?.addEventListener("click", () => {
+    if (liveState.account && liveState.chainId !== BSC_TESTNET.chainIdDec) {
+      handleSwitchChain();
+    } else {
+      showToast("Connected to BNB Smart Chain Testnet");
+    }
+  });
 
-  $("btn-disconnect-wallet")?.addEventListener("click", () => {
-    clearWalletDisplay("Wallet disconnected from this tab.");
-    showToast("Wallet disconnected");
+  $("menu-wallet-switch")?.addEventListener("click", () => {
+    setHeaderWalletMenuOpen(false);
+    handleSwitchChain();
+  });
+  $("menu-wallet-reveal")?.addEventListener("click", () => {
+    setHeaderWalletMenuOpen(false);
+    handleRevealCUsdc();
+  });
+  $("menu-wallet-copy")?.addEventListener("click", async () => {
+    setHeaderWalletMenuOpen(false);
+    if (!liveState.account) return;
+    try {
+      await navigator.clipboard.writeText(liveState.account);
+      showToast(`Copied ${shortHex(liveState.account, 8, 6)}`);
+    } catch {
+      showToast("Copy unavailable in this browser", { isError: true });
+    }
+  });
+  $("menu-wallet-refresh")?.addEventListener("click", () => {
+    setHeaderWalletMenuOpen(false);
+    refreshLiveBalances();
+  });
+  $("menu-wallet-disconnect")?.addEventListener("click", () => {
+    setHeaderWalletMenuOpen(false);
+    clearWalletDisplay("Wallet disconnected");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#header-wallet-wrap")) {
+      setHeaderWalletMenuOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setHeaderWalletMenuOpen(false);
+  });
+
+  $("btn-connect-wallet")?.addEventListener("click", handleWalletConnect);
+  $("btn-switch-bsc")?.addEventListener("click", handleSwitchChain);
+  $("btn-live-refresh-bal")?.addEventListener("click", () => refreshLiveBalances());
+  $("btn-live-decrypt-cusdc")?.addEventListener("click", handleRevealCUsdc);
+  $("btn-live-toggle-setup")?.addEventListener("click", () => {
+    liveState.setupExpanded = !liveState.setupExpanded;
+    syncSetupCardUI();
   });
 
   if (typeof window !== "undefined" && window.ethereum?.on) {
     window.ethereum.on("accountsChanged", (accounts) => {
       resetZamaSession();
+      liveState.decryptedCUsdc = null;
       if (!accounts || accounts.length === 0) {
-        clearWalletDisplay("Wallet disconnected.");
+        clearWalletDisplay("Wallet disconnected");
       } else {
         liveState.account = accounts[0];
-        $("wallet-address-out").textContent = shortHex(accounts[0], 8, 6);
-        $("btn-disconnect-wallet").hidden = false;
-        if ($("btn-live-refresh-bal")) $("btn-live-refresh-bal").hidden = false;
-        if (!$("live-ben-0").value.trim()) $("live-ben-0").value = accounts[0];
-        if (liveState.chainId === 97) refreshLiveBalances();
+        if ($("live-ben-0") && !$("live-ben-0").value.trim()) $("live-ben-0").value = accounts[0];
+        if ($("live-g0") && !$("live-g0").value.trim()) $("live-g0").value = accounts[0];
+        syncHeaderWalletUI();
+        renderZeroSlotsDrawer();
+        if (liveState.chainId === BSC_TESTNET.chainIdDec) refreshLiveBalances();
       }
     });
     window.ethereum.on("chainChanged", (chainHex) => {
@@ -2366,186 +2858,221 @@ function bindEvents() {
       const dec = Number.parseInt(chainHex, 16);
       if (Number.isFinite(dec)) {
         liveState.chainId = dec;
-        $("wallet-chain-out").textContent = `Chain ${dec}${dec === 97 ? " (BSC Testnet ✓)" : ""}`;
-        $("btn-switch-bsc").disabled = dec === BSC_TESTNET.chainIdDec;
-        if (dec === 97 && liveState.account) refreshLiveBalances();
+        syncHeaderWalletUI();
+        if (dec === BSC_TESTNET.chainIdDec && liveState.account) refreshLiveBalances();
       }
     });
   }
 
-  $("btn-switch-bsc").addEventListener("click", async () => {
-    try {
-      await switchToBscTestnet();
-      liveState.chainId = 97;
-      $("wallet-chain-out").textContent = "Chain 97 (BSC Testnet ✓)";
-      $("btn-switch-bsc").disabled = true;
-      $("switch-hint").textContent = "Already on BNB Smart Chain Testnet (97).";
-      setBanner("wallet-feedback", "Switched to BNB Smart Chain Testnet (97).", true);
-      if (liveState.account) refreshLiveBalances();
-    } catch (err) {
-      setBanner("wallet-feedback", friendlyWalletError(err), false);
-    }
-  });
-
-  $("btn-verify-rpc").addEventListener("click", async () => {
-    setBanner("rpc-feedback", "Checking live BSC Testnet bytecode…", null);
+  // Step 1: Deploy / Attach / Verify / Smart Prepare Test Dollars
+  $("btn-verify-rpc")?.addEventListener("click", async () => {
+    setBtnBusy("btn-verify-rpc", true, "Checking...");
+    setLiveProgress("live-setup-progress", "Checking Zama contracts on BNB Testnet...");
     try {
       const checks = await Promise.all(
         ZAMA_BSC_TESTNET.map(async (c) => {
           const code = await rpcGetCode(c.address);
-          return `${c.key}: ${code.length > 2 ? "verified" : "empty"}`;
+          return `${c.key}: ${code.length > 2 ? "ok" : "empty"}`;
         })
       );
-      setBanner("rpc-feedback", `Chain 97 live RPC confirmed — ${checks.join(" · ")}`, true);
+      showToast(`Zama contracts verified (${checks.join(", ")})`);
     } catch (err) {
-      setBanner("rpc-feedback", `Could not reach BSC Testnet RPC: ${friendlyWalletError(err)}`, false);
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-setup-progress", "");
+      setBtnBusy("btn-verify-rpc", false);
     }
   });
 
   $("btn-live-deploy")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-deploy", true, "Deploying…");
+    setBtnBusy("btn-live-deploy", true, "Deploying...");
+    setLiveProgress("live-setup-progress", "Confirm contract deployment in your wallet...");
     try {
       const acct = requireConnectedAccount();
-      setBanner("deploy-feedback", "Confirm SilentWillVault deployment in your wallet (uses a tiny amount of your own tBNB)…", null);
       const res = await deploySilentWillVault(acct);
       liveState.vaultAddress = res.vaultAddress;
-      $("custom-vault-address").value = res.vaultAddress;
-      $("vault-addr-help").textContent = `Deployed live at ${shortHex(res.vaultAddress, 10, 8)} on Chain 97.`;
-      setBanner("deploy-feedback", `Deployed SilentWillVault at ${res.vaultAddress}`, true);
+      if ($("custom-vault-address")) $("custom-vault-address").value = res.vaultAddress;
       pushLiveProof("Deploy SilentWillVault", res.txHash, `Contract ${shortHex(res.vaultAddress, 8, 6)}`);
-      showToast("SilentWillVault deployed on BSC Testnet!");
-      refreshLiveBalances();
+      showToast("Safe contract deployed!");
+      await refreshLiveBalances();
+      syncSetupCardUI();
     } catch (err) {
-      const msg = friendlyWalletError(err);
-      setBanner("deploy-feedback", msg, false);
-      showToast(msg, { isError: true });
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-setup-progress", "");
       setBtnBusy("btn-live-deploy", false);
     }
   });
 
-  $("btn-save-vault-addr").addEventListener("click", async () => {
-    const addr = $("custom-vault-address").value.trim();
+  $("btn-save-vault-addr")?.addEventListener("click", async () => {
+    const addr = $("custom-vault-address")?.value.trim() || "";
     if (!isValidAddress(addr)) {
-      $("vault-addr-help").textContent = "Fix format: enter a 42-character address starting with 0x followed by 40 hex digits.";
-      showToast("Invalid address format — expected 0x + 40 hex characters", { isError: true });
+      showToast("Enter a valid 42-character 0x contract address", { isError: true });
       return;
     }
     try {
       const code = await rpcGetCode(addr);
       if (code.length > 2) {
         liveState.vaultAddress = addr;
-        $("vault-addr-help").textContent = `Attached live contract at ${shortHex(addr, 8, 6)} (${Math.floor((code.length - 2) / 2)} bytes).`;
-        setBanner("deploy-feedback", `Attached ${shortHex(addr, 8, 6)} on Chain 97.`, true);
-        if (liveState.account && liveState.chainId === 97) refreshLiveBalances();
+        showToast(`Attached contract ${shortHex(addr, 8, 6)}`);
+        syncSetupCardUI();
+        if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
+          await refreshLiveBalances();
+        }
       } else {
-        $("vault-addr-help").textContent = `No contract bytecode found at ${shortHex(addr, 8, 6)} on Chain 97 yet.`;
+        showToast(`No contract found at ${shortHex(addr, 8, 6)}`, { isError: true });
       }
     } catch (err) {
-      $("vault-addr-help").textContent = `RPC check failed: ${friendlyWalletError(err)}`;
+      showToast(friendlyWalletError(err), { isError: true });
     }
   });
 
-  $("btn-live-mint")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-mint", true, "Minting…");
+  document.querySelectorAll("[data-live-prep]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      liveState.prepAmount = chip.dataset.livePrep || "500";
+      document.querySelectorAll("[data-live-prep]").forEach((c) => {
+        c.classList.toggle("is-active", c === chip);
+      });
+      const btn = $("btn-live-prepare-dollars");
+      if (btn && !btn.dataset.origLabel) {
+        btn.textContent = `Prepare Test Dollars (${formatPrepDollarLabel(liveState.prepAmount)})`;
+      }
+    });
+  });
+
+  $("btn-live-prepare-dollars")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-prepare-dollars", true, "Preparing...");
     try {
       const acct = requireConnectedAccount();
-      const amt = $("live-mint-amount").value || "1000";
-      setBanner("token-feedback", `Confirm mint(${amt} USDCMock) in your wallet…`, null);
-      const res = await mintUsdcMock(acct, amt);
-      setBanner("token-feedback", `Minted ${res.amountFormatted} free USDCMock.`, true);
-      pushLiveProof("Mint USDCMock", res.txHash, `${res.amountFormatted} USDCMock`);
-      refreshLiveBalances();
+      setLiveProgress("live-setup-progress", "Checking your current balances and approval...");
+      const bal = await readLiveBalances(acct, liveState.vaultAddress);
+      const targetHuman = String(liveState.prepAmount || "500");
+      const targetRaw = BigInt(Math.round(Number(targetHuman))) * 1_000_000n;
+      const hasCUsdc = !/^0x0+$/.test(bal.cUsdcHandle);
+      const needMint = bal.usdcRaw < targetRaw;
+      const needOp = Boolean(liveState.vaultAddress) && !bal.isOperator;
+      const needShield = !hasCUsdc || (!needMint && !needOp);
+
+      const stepsDone = [];
+      if (needMint) {
+        setLiveProgress("live-setup-progress", `Minting ${formatPrepDollarLabel(targetHuman)} free USDCMock...`);
+        const res = await mintUsdcMock(acct, targetHuman);
+        pushLiveProof("Mint USDCMock", res.txHash, `${res.amountFormatted} USDCMock`);
+        stepsDone.push("minted");
+      }
+      if (needShield) {
+        setLiveProgress("live-setup-progress", `Wrapping ${formatPrepDollarLabel(targetHuman)} into private cUSDCMock...`);
+        const res = await shieldUsdcToConfidential(acct, targetHuman);
+        pushLiveProof("Shield -> cUSDCMock", res.txHash, `${res.amountFormatted} cUSDCMock`);
+        stepsDone.push("wrapped");
+      }
+      if (needOp) {
+        setLiveProgress("live-setup-progress", "Authorizing your safe contract (confirm in wallet)...");
+        const res = await authorizeVaultOperator(acct, liveState.vaultAddress, 30);
+        pushLiveProof("setOperator(vault, 30d)", res.txHash, shortHex(liveState.vaultAddress, 8, 6));
+        stepsDone.push("approved");
+      }
+
+      await refreshLiveBalances();
+      if (!liveState.vaultAddress) {
+        showToast("Test dollars ready! Click Deploy Safe Contract next.");
+      } else if (stepsDone.length === 0) {
+        showToast("Test dollars and approval are already ready");
+      } else {
+        showToast(`Ready! Completed: ${stepsDone.join(", ")}`);
+      }
     } catch (err) {
-      setBanner("token-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
-      setBtnBusy("btn-live-mint", false);
+      setLiveProgress("live-setup-progress", "");
+      setBtnBusy("btn-live-prepare-dollars", false);
     }
   });
 
-  $("btn-live-shield")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-shield", true, "Shielding…");
-    try {
-      const acct = requireConnectedAccount();
-      const amt = $("live-shield-amount").value || "500";
-      setBanner("token-feedback", `Approve & wrap ${amt} USDCMock into encrypted cUSDCMock (check wallet for 1–2 prompts)…`, null);
-      const res = await shieldUsdcToConfidential(acct, amt);
-      setBanner("token-feedback", `Shielded ${res.amountFormatted} USDCMock into encrypted cUSDCMock.`, true);
-      pushLiveProof("Shield -> cUSDCMock", res.txHash, `${res.amountFormatted} cUSDCMock`);
-      refreshLiveBalances();
-    } catch (err) {
-      setBanner("token-feedback", friendlyWalletError(err), false);
-    } finally {
-      setBtnBusy("btn-live-shield", false);
-    }
+  // Step 2: Smart Safe Builder
+  $("live-deposit-amount")?.addEventListener("input", syncLiveDepositLabel);
+  document.querySelectorAll("[data-live-deposit]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if ($("live-deposit-amount")) $("live-deposit-amount").value = chip.dataset.liveDeposit;
+      syncLiveDepositLabel();
+    });
   });
 
-  $("btn-live-operator")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-operator", true, "Approving…");
+  document.querySelectorAll("[data-live-recipients]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      liveState.recipientCount = Math.max(1, Math.min(4, Number(btn.dataset.liveRecipients) || 2));
+      syncLiveRecipientUI({ rebalance: true });
+    });
+  });
+
+  [0, 1, 2, 3].forEach((i) => {
+    $(`live-pct-${i}`)?.addEventListener("input", updateLiveSplitSum);
+    $(`live-ben-${i}`)?.addEventListener("input", renderZeroSlotsDrawer);
+    $(`live-edit-pct-${i}`)?.addEventListener("input", updateLiveEditSplitSum);
+  });
+
+  document.querySelectorAll("[data-live-guardians]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      liveState.guardianCount = Math.max(0, Math.min(3, Number(btn.dataset.liveGuardians)));
+      syncLiveGuardianUI();
+    });
+  });
+
+  document.querySelectorAll("[data-unlock-sec]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      liveState.unlockSeconds = Number(chip.dataset.unlockSec) || 60;
+      syncLiveGuardianUI();
+    });
+  });
+
+  document.querySelectorAll("[data-veto-sec]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      liveState.vetoSeconds = Number(chip.dataset.vetoSec) || 30;
+      syncLiveGuardianUI();
+    });
+  });
+
+  $("btn-live-create-and-lock")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-create-and-lock", true, "Working...");
+    let createdVaultId = "";
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      setBanner("token-feedback", "Confirm setOperator() in your wallet so your vault can pull encrypted deposits…", null);
-      const res = await authorizeVaultOperator(acct, vaultAddr, 30);
-      setBanner("token-feedback", "Vault authorized as operator for 30 days.", true);
-      pushLiveProof("setOperator(vault, 30d)", res.txHash, shortHex(vaultAddr, 8, 6));
-      refreshLiveBalances();
-    } catch (err) {
-      setBanner("token-feedback", friendlyWalletError(err), false);
-    } finally {
-      setBtnBusy("btn-live-operator", false);
-    }
-  });
-
-  $("btn-live-decrypt-cusdc")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-decrypt-cusdc", true, "Decrypting…");
-    try {
-      const acct = requireConnectedAccount();
-      setBanner("token-feedback", "Sign the Zama decryption permit in your wallet to read your private cUSDCMock balance…", null);
-      const res = await decryptMyCUsdcBalance(acct);
-      $("wallet-cusdc-out").textContent = `${res.formatted} cUSDCMock (decrypted ✓)`;
-      setBanner("token-feedback", `Private cUSDCMock balance: ${res.formatted} cUSDCMock`, true);
-    } catch (err) {
-      setBanner("token-feedback", friendlyWalletError(err), false);
-    } finally {
-      setBtnBusy("btn-live-decrypt-cusdc", false);
-    }
-  });
-
-  $("btn-live-create-vault")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-create-vault", true, "Encrypting…");
-    try {
-      const acct = requireConnectedAccount();
-      const vaultAddr = requireVaultAddress();
+      const beneficiaries = buildLiveBeneficiaries();
       const weightsBps = getDraftLiveWeightsBps();
-      const sum = weightsBps.reduce((a, b) => a + b, 0);
-      if (sum !== 10000) {
-        showToast("Tip: weights do not sum to 100%, contract will branchlessly fall back to [100%, 0%, 0%, 0%].");
+      const depositAmt = $("live-deposit-amount")?.value || "100";
+      if (weightsBps.reduce((a, b) => a + b, 0) !== 10000) {
+        showToast("Split does not equal 100%: contract will safely default to [100%, 0%, 0%, 0%].");
       }
-      const beneficiaries = [0, 1, 2, 3].map((i) => $(`live-ben-${i}`).value.trim());
-      const mode = $("live-release-mode").value;
-      const nowSec = Math.floor(Date.now() / 1000);
+
       let guardians = [];
       let guardianThreshold = 0;
       let unlockTime = 0;
       let vetoWindow = 0;
-
-      if (mode === "quick60") {
-        unlockTime = nowSec + 60;
-      } else if (mode === "guardian1") {
-        guardians = [acct];
-        guardianThreshold = 1;
-        vetoWindow = 30;
+      if (liveState.guardianCount === 0) {
+        unlockTime = Math.floor(Date.now() / 1000) + liveState.unlockSeconds;
       } else {
-        guardians = [0, 1, 2].map((i) => $(`live-g${i}`).value.trim()).filter(Boolean);
-        guardianThreshold = 2;
-        vetoWindow = 86400 * 3;
+        const seenG = new Set();
+        for (let i = 0; i < liveState.guardianCount; i++) {
+          const g = $(`live-g${i}`)?.value.trim() || "";
+          if (!isValidLiveAddress(g)) {
+            throw new Error(`Enter a valid 0x wallet address for Guardian ${i + 1}.`);
+          }
+          if (seenG.has(g.toLowerCase())) {
+            throw new Error(`Each guardian needs a unique address (duplicate at Guardian ${i + 1}).`);
+          }
+          seenG.add(g.toLowerCase());
+          guardians.push(g);
+        }
+        guardianThreshold = Math.min(liveState.guardianCount, Math.max(1, liveState.guardianThreshold));
+        vetoWindow = liveState.vetoSeconds;
       }
 
-      const res = await createEncryptedVault({
+      setLiveProgress("live-create-progress", "Step 1 of 2: Encrypting secret percentages in your browser...");
+      const created = await createEncryptedVault({
         walletAddress: acct,
         vaultAddress: vaultAddr,
-        presetType: Number($("live-preset-type").value || 0),
+        presetType: Number($("live-preset-type")?.value || 0),
         beneficiaries,
         guardians,
         guardianThreshold,
@@ -2553,143 +3080,227 @@ function bindEvents() {
         inactivityPeriod: 0,
         vetoWindow,
         weightsBps,
-        onStage: (msg) => setBanner("create-feedback", msg, null),
+        onStage: (msg) => setLiveProgress("live-create-progress", `Step 1 of 2: ${msg}`),
       });
-      liveState.vaultId = res.vaultId;
-      $("live-vault-id").value = res.vaultId;
-      setBanner("create-feedback", `Created encrypted Vault #${res.vaultId} on BSC Testnet! Now click Encrypt & Deposit below.`, true);
-      pushLiveProof(`createVault #${res.vaultId}`, res.txHash, `Encrypted 4 splits (${weightsBps.map((w) => w / 100 + "%").join(" / ")})`);
-      await refreshLiveVaultMeta().catch(() => {});
+
+      createdVaultId = created.vaultId;
+      liveState.vaultId = created.vaultId;
+      if ($("live-vault-id")) $("live-vault-id").value = created.vaultId;
+      for (let i = 0; i < 4; i++) {
+        if ($(`live-edit-pct-${i}`)) $(`live-edit-pct-${i}`).value = String(weightsBps[i] / 100);
+      }
+      updateLiveEditSplitSum();
+      pushLiveProof(
+        `createVault #${created.vaultId}`,
+        created.txHash,
+        `Encrypted 4 slots (${weightsBps.map((w) => `${w / 100}%`).join(" / ")})`
+      );
+      if ($("live-step-manage")) $("live-step-manage").hidden = false;
+      if ($("live-manage-title")) $("live-manage-title").textContent = `3. Vault #${created.vaultId}`;
+      if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = false;
+
+      try {
+        setLiveProgress("live-create-progress", `Step 2 of 2: Locking ${formatPrepDollarLabel(depositAmt)} privately...`);
+        const dep = await depositEncryptedToVault({
+          walletAddress: acct,
+          vaultAddress: vaultAddr,
+          vaultId: created.vaultId,
+          amountHuman: depositAmt,
+          onStage: (msg) => setLiveProgress("live-create-progress", `Step 2 of 2: ${msg}`),
+        });
+        pushLiveProof(`deposit #${created.vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
+        if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
+        showToast(`Safe #${created.vaultId} created and funded!`);
+      } catch (depErr) {
+        if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = false;
+        showToast(`Safe #${created.vaultId} created. Tap Finish Deposit Now whenever you are ready.`);
+        console.warn("Deposit step skipped or failed:", depErr);
+      }
+
+      await refreshLiveBalances();
+      await refreshLiveVaultMeta(created.vaultId).catch(() => {});
+      $("live-step-manage")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch (err) {
-      setBanner("create-feedback", friendlyWalletError(err), false);
+      if (!createdVaultId) {
+        showToast(friendlyWalletError(err), { isError: true });
+      }
     } finally {
-      setBtnBusy("btn-live-create-vault", false);
+      setLiveProgress("live-create-progress", "");
+      setBtnBusy("btn-live-create-and-lock", false);
     }
   });
 
-  $("btn-live-deposit")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-deposit", true, "Encrypting…");
+  $("btn-live-load-vault")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-load-vault", true, "Loading...");
+    setLiveProgress("live-create-progress", "Loading vault state from BNB Testnet...");
+    try {
+      const vaultId = $("live-vault-id")?.value.trim() || "1";
+      await refreshLiveVaultMeta(vaultId);
+      showToast(`Loaded Vault #${vaultId}`);
+      $("live-step-manage")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-create-progress", "");
+      setBtnBusy("btn-live-load-vault", false);
+    }
+  });
+
+  // Step 3: Manage & Claim Safe
+  $("btn-live-finish-deposit")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-finish-deposit", true, "Depositing...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      const vaultId = $("live-vault-id").value.trim() || "1";
-      const amt = $("live-deposit-amount").value || "100";
-      const res = await depositEncryptedToVault({
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      const amt = $("live-deposit-amount")?.value || "100";
+      const dep = await depositEncryptedToVault({
         walletAddress: acct,
         vaultAddress: vaultAddr,
         vaultId,
         amountHuman: amt,
-        onStage: (msg) => setBanner("create-feedback", msg, null),
+        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
       });
-      setBanner("create-feedback", `Deposited ${res.amountFormatted} encrypted cUSDCMock into Vault #${vaultId}.`, true);
-      pushLiveProof(`deposit #${vaultId}`, res.txHash, `Handle ${shortHex(res.encryptedHandle, 8, 6)}`);
-      refreshLiveBalances();
-      await refreshLiveVaultMeta().catch(() => {});
+      if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
+      pushLiveProof(`deposit #${vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
+      showToast(`Deposited ${dep.amountFormatted} into Vault #${vaultId}`);
+      await refreshLiveBalances();
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
-      setBanner("create-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
-      setBtnBusy("btn-live-deposit", false);
+      setLiveProgress("live-manage-progress", "");
+      setBtnBusy("btn-live-finish-deposit", false);
     }
   });
 
   $("btn-live-refresh-vault")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-refresh-vault", true, "Refreshing…");
+    setBtnBusy("btn-live-refresh-vault", true, "Refreshing...");
     try {
       await refreshLiveVaultMeta();
-      setBanner("action-feedback", "Loaded latest onchain vault metadata and ciphertext handles.", true);
+      showToast("Vault state updated");
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
       setBtnBusy("btn-live-refresh-vault", false);
     }
   });
 
   $("btn-live-sync-trust")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-sync-trust", true, "Syncing…");
+    setBtnBusy("btn-live-sync-trust", true, "Saving...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      const vaultId = $("live-vault-id").value.trim() || "1";
-      const weightsBps = getDraftLiveWeightsBps();
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      const weightsBps = getEditLiveWeightsBps();
       const res = await syncLiveTrust({
         walletAddress: acct,
         vaultAddress: vaultAddr,
         vaultId,
         weightsBps,
-        onStage: (msg) => setBanner("action-feedback", msg, null),
+        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
       });
-      setBanner("action-feedback", `Silent syncTrust() confirmed on Vault #${vaultId} — identical TrustSynced event emitted on BscScan!`, true);
-      pushLiveProof(`syncTrust #${vaultId}`, res.txHash, "4 re-encrypted slots (indistinguishable event)");
-      await refreshLiveVaultMeta().catch(() => {});
+      pushLiveProof(`syncTrust #${vaultId}`, res.txHash, "4 re-encrypted slots (identical public event)");
+      showToast(`Secret split saved on Vault #${vaultId}`);
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-sync-trust", false);
     }
   });
 
-  $("btn-live-approve-trigger")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-approve-trigger", true, "Approving…");
+  $("btn-live-veto")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-veto", true, "Cancelling...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      const vaultId = $("live-vault-id").value.trim() || "1";
-      setBanner("action-feedback", "Confirm guardian approveTrigger() in your wallet…", null);
-      const res = await approveLiveTrigger({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
-      setBanner("action-feedback", `Guardian approval recorded on Vault #${vaultId}.`, true);
-      pushLiveProof(`approveTrigger #${vaultId}`, res.txHash, "Guardian quorum vote");
-      await refreshLiveVaultMeta().catch(() => {});
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      // Sending [0,0,0,0] triggers veto reset while FHE.select preserves prior encrypted splits untouched.
+      const res = await syncLiveTrust({
+        walletAddress: acct,
+        vaultAddress: vaultAddr,
+        vaultId,
+        weightsBps: [0, 0, 0, 0],
+        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
+      });
+      pushLiveProof(`veto via syncTrust #${vaultId}`, res.txHash, "Trigger cancelled, splits preserved");
+      showToast(`Emergency unlock cancelled on Vault #${vaultId}`);
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-manage-progress", "");
+      setBtnBusy("btn-live-veto", false);
+    }
+  });
+
+  $("btn-live-approve-trigger")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-approve-trigger", true, "Approving...");
+    setLiveProgress("live-manage-progress", "Confirm emergency unlock approval in your wallet...");
+    try {
+      const acct = requireConnectedAccount();
+      const vaultAddr = requireVaultAddress();
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      const res = await approveLiveTrigger({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
+      pushLiveProof(`approveTrigger #${vaultId}`, res.txHash, "Guardian quorum vote");
+      showToast(`Guardian approval recorded on Vault #${vaultId}`);
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-approve-trigger", false);
     }
   });
 
   $("btn-live-activate")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-activate", true, "Activating…");
+    setBtnBusy("btn-live-activate", true, "Unlocking...");
+    setLiveProgress("live-manage-progress", "Confirm unlock in your wallet to compute exact private shares...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      const vaultId = $("live-vault-id").value.trim() || "1";
-      setBanner("action-feedback", "Confirm activateVault() to compute exact encrypted zero-dust shares onchain…", null);
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const res = await activateLiveVault({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
-      setBanner("action-feedback", `Vault #${vaultId} activated! Click Claim My Private Share now.`, true);
       pushLiveProof(`activateVault #${vaultId}`, res.txHash, "Homomorphic shares finalized");
-      await refreshLiveVaultMeta().catch(() => {});
+      showToast(`Vault #${vaultId} unlocked! Claims are ready.`);
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-activate", false);
     }
   });
 
   $("btn-live-claim")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-claim", true, "Claiming…");
+    setBtnBusy("btn-live-claim", true, "Claiming...");
+    setLiveProgress("live-manage-progress", "Confirm private claim in your wallet...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
-      const vaultId = $("live-vault-id").value.trim() || "1";
-      setBanner("action-feedback", "Confirm private claim() in your wallet (moves encrypted cUSDCMock)…", null);
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const res = await claimLiveShare({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
-      setBanner("action-feedback", `Claim confirmed on Vault #${vaultId}! Click Sign Permit & Decrypt My Values below to reveal your private payout.`, true);
       pushLiveProof(`claim #${vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
-      refreshLiveBalances();
-      await refreshLiveVaultMeta().catch(() => {});
+      showToast("Claim confirmed! Tap Reveal My Private Values to read it.");
+      await refreshLiveBalances();
+      await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-claim", false);
     }
   });
 
   $("btn-live-decrypt-vault")?.addEventListener("click", async () => {
-    setBtnBusy("btn-live-decrypt-vault", true, "Decrypting…");
+    setBtnBusy("btn-live-decrypt-vault", true, "Revealing...");
     try {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
       const meta = await refreshLiveVaultMeta();
-      setBanner("action-feedback", "Sign the Zama EIP-712 permit in your wallet to decrypt your authorized values…", null);
+      setLiveProgress("live-manage-progress", "Sign the Zama decryption permit in your wallet...");
       const results = await decryptLiveVaultState({
         walletAddress: acct,
         vaultAddress: vaultAddr,
@@ -2697,23 +3308,27 @@ function bindEvents() {
       });
 
       const host = $("live-decrypted-results");
-      host.textContent = "";
-      results.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "kv-row";
-        const key = document.createElement("span");
-        key.className = "kv-key";
-        key.textContent = `${item.label} (${shortHex(item.handle, 6, 4)})`;
-        const val = document.createElement("span");
-        val.className = "kv-val tabular";
-        val.textContent = item.display;
-        row.append(key, val);
-        host.appendChild(row);
-      });
-      setBanner("action-feedback", `Decrypted ${results.length} private value(s) via Zama KMS using your wallet signature.`, true);
+      if (host) {
+        host.textContent = "";
+        results.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "kv-row";
+          const key = document.createElement("span");
+          key.className = "kv-key";
+          key.textContent = `${item.label} (${shortHex(item.handle, 6, 4)})`;
+          const val = document.createElement("span");
+          val.className = "kv-val tabular";
+          val.textContent = item.display;
+          row.append(key, val);
+          host.appendChild(row);
+        });
+        host.hidden = false;
+      }
+      showToast(`Revealed ${results.length} private value(s)`);
     } catch (err) {
-      setBanner("action-feedback", friendlyWalletError(err), false);
+      showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-decrypt-vault", false);
     }
   });
@@ -2737,6 +3352,10 @@ function bindEvents() {
     }
   });
 
+  syncLiveRecipientUI();
+  syncLiveGuardianUI();
+  syncLiveDepositLabel();
+  updateLiveEditSplitSum();
   window.addEventListener("resize", () => syncAllGlidePills({ instant: true }));
 }
 
@@ -2757,6 +3376,7 @@ try {
   // Ignore URL parsing issues
 }
 
+storyRecipientCount = Math.max(1, Math.min(4, state.draftWeightsBps.filter((w) => w > 0).length || 2));
 buildDialTicks();
 renderZamaContracts();
 renderAll();
@@ -2765,6 +3385,8 @@ if (activeLane !== "story") {
 }
 loadProofJson();
 bindEvents();
+syncHeaderWalletUI();
+syncSetupCardUI();
 initHoldToConfirm();
 initMagneticButton();
 initOriginMenu();

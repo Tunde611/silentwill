@@ -1,6 +1,7 @@
-/* SilentWill Landing Page — Swiss Obsidian Design System */
+/* SilentWill Landing Page: Swiss Obsidian Design System */
 
 :root {
+  color-scheme: dark;
   --bg: #0f1217;
   --surface: #161a22;
   --surface-elevated: #1e2430;
@@ -30,6 +31,10 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html {

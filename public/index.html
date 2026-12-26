@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0F1217" />
-  <title>SilentWill — Confidential Programmable Trusts on BNB Chain</title>
+  <title>SilentWill: Confidential Programmable Trusts on BNB Chain</title>
   <meta
     name="description"
     content="Lock encrypted stablecoins on BNB Chain, update secret beneficiary splits silently with zero drama, and release funds via trusted guardians or scheduled unlocks powered by Zama FHE."
@@ -12,7 +12,7 @@
   <link rel="canonical" href="https://silentwill-824579265340.europe-west2.run.app/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SilentWill" />
-  <meta property="og:title" content="SilentWill — Confidential Programmable Trusts on BNB Chain" />
+  <meta property="og:title" content="SilentWill: Confidential Programmable Trusts on BNB Chain" />
   <meta
     property="og:description"
     content="Lock encrypted stablecoins on BNB Chain, update secret splits silently with zero family drama, and release funds via trusted guardians or scheduled unlocks."
@@ -21,9 +21,9 @@
   <meta property="og:image" content="https://silentwill-824579265340.europe-west2.run.app/og-preview.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="SilentWill — Private programmable trusts with hidden balances and 4 sealed envelopes on BNB Chain" />
+  <meta property="og:image:alt" content="SilentWill: Private programmable trusts with hidden balances and 4 sealed envelopes on BNB Chain" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="SilentWill — Confidential Programmable Trusts on BNB Chain" />
+  <meta name="twitter:title" content="SilentWill: Confidential Programmable Trusts on BNB Chain" />
   <meta
     name="twitter:description"
     content="Lock encrypted stablecoins on BNB Chain, update secret splits silently with zero family drama, and release funds via trusted guardians or scheduled unlocks."
@@ -100,7 +100,47 @@
             </svg>
             <span>Guide</span>
           </button>
-          <span class="network-label">BNB Testnet · 97</span>
+          <button type="button" class="network-label" id="header-network-btn" title="Active network: BNB Smart Chain Testnet">
+            <span class="network-dot" aria-hidden="true"></span>
+            <span id="header-network-label">BNB Testnet</span>
+          </button>
+          <div class="header-wallet-wrap" id="header-wallet-wrap">
+            <button
+              type="button"
+              class="header-wallet-btn"
+              id="btn-header-wallet"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="header-wallet-menu"
+            >
+              <span class="wallet-status-dot" id="header-wallet-dot" hidden aria-hidden="true"></span>
+              <span id="header-wallet-label">Connect Wallet</span>
+              <span class="header-wallet-caret" id="header-wallet-caret" hidden aria-hidden="true">▾</span>
+            </button>
+            <div class="header-wallet-menu" id="header-wallet-menu" role="menu" aria-labelledby="btn-header-wallet" hidden>
+              <div class="wallet-menu-addr">
+                <span class="wallet-menu-label">Connected Wallet (tab only)</span>
+                <span class="mono-dim" id="menu-wallet-full">Not connected</span>
+              </div>
+              <div class="wallet-menu-stats">
+                <div class="wallet-menu-stat">
+                  <span>tBNB Gas</span>
+                  <strong id="menu-wallet-tbnb">-</strong>
+                </div>
+                <div class="wallet-menu-stat">
+                  <span>USDCMock</span>
+                  <strong id="menu-wallet-usdc">-</strong>
+                </div>
+              </div>
+              <div class="wallet-menu-actions">
+                <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-switch" hidden>Switch to BNB Testnet</button>
+                <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-reveal">Reveal cUSDCMock Balance</button>
+                <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-copy">Copy Address</button>
+                <button type="button" class="wallet-menu-item" role="menuitem" id="menu-wallet-refresh">Refresh Balances</button>
+                <button type="button" class="wallet-menu-item is-danger" role="menuitem" id="menu-wallet-disconnect">Disconnect</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -115,7 +155,7 @@
               Private trusts that leave <em>zero</em> family drama onchain.
             </h1>
             <p class="hero-subtitle">
-              Normal blockchains expose your savings, every heir's percentage, and every edit you make. SilentWill works like a locked digital safe powered by Zama encryption — routine check-ins look identical to quiet percentage edits, and each recipient only unlocks their own sealed envelope.
+              Normal blockchains expose your savings, every heir's percentage, and every edit you make. SilentWill works like a locked digital safe powered by Zama encryption: routine check-ins look identical to quiet percentage edits, and each recipient only unlocks their own sealed envelope.
             </p>
             <div class="hero-facts" role="list">
               <div class="fact-item" role="listitem">
@@ -205,7 +245,7 @@
         <!-- 3 Real-World Preset Selector -->
         <section class="section-block" aria-labelledby="presets-heading">
           <div class="section-head">
-            <h2 class="section-title" id="presets-heading">1. Pick a real-life story</h2>
+            <h2 class="section-title" id="presets-heading">Pick a real-life story</h2>
             <p class="section-hint">One private safe works for family wills, team bonuses, or tuition splits.</p>
           </div>
           <div class="preset-grid" id="preset-grid" role="radiogroup" aria-label="Vault presets"></div>
@@ -240,7 +280,7 @@
           <div class="surface-card controls-panel" id="controls-panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title" id="control-heading">2. Set Up Your Safe</h2>
+                <h2 class="panel-title" id="control-heading">Set Up Your Safe</h2>
                 <p class="panel-desc" id="control-desc">Pick a pretend amount and drag the sliders to divide it. Nobody else can see your percentages.</p>
               </div>
               <div class="header-actions-group">
@@ -281,20 +321,13 @@
                     </button>
                   </div>
                 </div>
-                <button type="button" class="ghost-btn" id="btn-reset-demo">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke-linecap="round" stroke-linejoin="round" />
-                    <path d="M3 3v5h5" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span>Reset</span>
-                </button>
               </div>
             </div>
 
-            <!-- Live Amount Input (persistent label above input — S5) -->
+            <!-- Live Amount Input (persistent label above input, S5) -->
             <div class="field-group" id="amount-group">
               <div class="field-row">
-                <label class="field-label" for="vault-amount-input">Amount to lock (pretend private dollars · cUSDC)</label>
+                <label class="field-label" for="vault-amount-input">Amount to lock (pretend cUSDC)</label>
                 <span class="field-meta tabular" id="vault-total-upfront">Total locked: $10,000.00</span>
               </div>
               <div class="amount-input-wrap">
@@ -314,7 +347,6 @@
               <div class="quick-chips" role="group" aria-label="Quick deposit amounts">
                 <button type="button" class="chip-btn" data-amount="10000">$10,000</button>
                 <button type="button" class="chip-btn" data-amount="25000">$25,000</button>
-                <button type="button" class="chip-btn" data-amount="10000.000003">$10,000.000003 (Exact Cent Test)</button>
               </div>
             </div>
 
@@ -329,7 +361,7 @@
               <div class="autobalance-row">
                 <div class="autobalance-copy">
                   <span class="autobalance-label" id="autobalance-label">Auto-keep at 100%</span>
-                  <span class="autobalance-hint">Moves other sliders for you · turn off only to test an invalid 105% mistake</span>
+                  <span class="autobalance-hint">Keeps your sliders adding up to 100%</span>
                 </div>
                 <button
                   type="button"
@@ -351,34 +383,51 @@
               </div>
             </div>
 
-            <!-- 4 Fixed Slot Sliders (Transition #9: Velocity Tilt bubbles built per slider) -->
-            <div class="slots-list" id="slots-sliders"></div>
-
-            <!-- Quick Split Chips (Mobile-friendly) -->
-            <div class="field-group">
-              <span class="field-label">Quick split shortcuts</span>
-              <div class="quick-chips" id="split-preset-chips">
-                <button type="button" class="chip-btn" data-split="70,30,0,0">Default 70% / 30%</button>
-                <button type="button" class="chip-btn" data-split="85,15,0,0">Quiet Edit → 85% / 15%</button>
-                <button type="button" class="chip-btn" data-split="100,0,0,0">Cut Slot 2 → 0%</button>
-                <button type="button" class="chip-btn chip-warn" data-split="60,45,0,0">Test Mistake (105%)</button>
+            <!-- Recipient count selector -->
+            <div class="count-picker-row">
+              <span class="count-picker-label">How many people can claim?</span>
+              <div class="count-picker" id="story-recipient-count-picker" role="group" aria-label="Number of people who can claim">
+                <button type="button" class="count-pill" data-story-recipients="1">1</button>
+                <button type="button" class="count-pill is-active" data-story-recipients="2">2</button>
+                <button type="button" class="count-pill" data-story-recipients="3">3</button>
+                <button type="button" class="count-pill" data-story-recipients="4">4</button>
               </div>
             </div>
 
-            <!-- Guardian Quorum & Safety Veto Controls (shown/enabled progressively) -->
+            <!-- Slot Sliders (Transition #9: Velocity Tilt bubbles built per slider) -->
+            <div class="slots-list" id="slots-sliders"></div>
+
+            <button type="button" class="ghost-btn live-mt-sm" id="btn-story-toggle-zero" hidden>
+              Show hidden 0% slots
+            </button>
+
+            <!-- Guardian Quorum & Safety Veto Controls -->
             <div class="guardian-box" id="guardian-box">
+              <div class="count-picker-row">
+                <span class="count-picker-label">Trusted guardians (emergency unlock)</span>
+                <div class="count-picker" id="story-guardian-count-picker" role="group" aria-label="Number of trusted guardians">
+                  <button type="button" class="count-pill" data-story-guardians="0">0</button>
+                  <button type="button" class="count-pill" data-story-guardians="1">1</button>
+                  <button type="button" class="count-pill" data-story-guardians="2">2</button>
+                  <button type="button" class="count-pill is-active" data-story-guardians="3">3</button>
+                </div>
+              </div>
               <div class="guardian-head">
-                <span class="field-label">3. Emergency unlock · tap any 2 of 3 trusted people</span>
+                <span class="field-label" id="guardian-box-label">Emergency unlock · tap any 2 of 3 trusted people</span>
                 <span class="guardian-status tabular" id="guardian-status-text">Round #1 · 0 of 2 agreed</span>
               </div>
               <div class="guardian-grid" id="guardian-buttons"></div>
+              <div id="story-timer-unlock-box" hidden>
+                <p class="field-help">No guardians selected: your safe unlocks automatically after your chosen timer.</p>
+                <button type="button" class="secondary-btn live-mt-sm" id="btn-story-timer-unlock">Simulate Unlock Timer Reached</button>
+              </div>
               <div class="veto-bar" id="veto-bar" hidden>
                 <div class="veto-bar-info">
-                  <span class="veto-title">⚠ Action needed — Safety timer running</span>
+                  <span class="veto-title">Action needed: Safety timer running</span>
                   <span class="veto-sub tabular" id="veto-countdown-text">You can stop this unlock before the timer ends</span>
                 </div>
                 <div class="veto-actions">
-                  <button type="button" class="danger-outline-btn" id="btn-veto-trigger">I'm Fine — Cancel Unlock</button>
+                  <button type="button" class="danger-outline-btn" id="btn-veto-trigger">I'm Fine, Cancel Unlock</button>
                   <button type="button" class="secondary-btn" id="btn-fast-forward">Skip Timer &amp; Unlock Now</button>
                 </div>
               </div>
@@ -403,7 +452,7 @@
               <div class="destructive-zone">
                 <button type="button" class="hold-confirm-btn" id="btn-cancel-reclaim" aria-describedby="cancel-hint">
                   <span class="hold-fill" id="cancel-hold-fill" aria-hidden="true"></span>
-                  <span class="hold-label" id="cancel-hold-label">⚠ Hold to Cancel &amp; Reclaim</span>
+                  <span class="hold-label" id="cancel-hold-label">Hold to Cancel &amp; Reclaim</span>
                 </button>
                 <span class="destructive-hint" id="cancel-hint">Press &amp; hold 1s · releases cleanly if let go early.</span>
               </div>
@@ -486,351 +535,424 @@
               <div class="panel-header compact">
                 <div>
                   <h3 class="panel-title" id="envelopes-heading">4 Sealed Payout Envelopes</h3>
-                  <p class="panel-desc">Once unlocked, each person taps Open to claim privately — even someone at 0% gets a real sealed envelope so nobody knows.</p>
+                  <p class="panel-desc">Once unlocked, each person taps Open to claim privately. Even someone at 0% gets a real sealed envelope so nobody knows.</p>
                 </div>
               </div>
               <div class="envelopes-grid" id="envelopes-grid"></div>
             </section>
 
-            <!-- Live Onchain Event Ledger (Transition #8: Search Expand) -->
-            <section class="surface-card ledger-card" aria-labelledby="ledger-heading">
-              <div class="panel-header compact ledger-header">
-                <div class="ledger-title-group">
-                  <h3 class="panel-title" id="ledger-heading">Public Activity History</h3>
-                  <span class="field-meta tabular" id="ledger-count">1 event</span>
+            <!-- Collapsible Live Onchain Event Ledger (Transition #8: Search Expand) -->
+            <details class="surface-card clean-drawer" id="story-ledger-drawer">
+              <summary id="ledger-heading">
+                <span>Public Activity History</span>
+                <span class="field-meta tabular" id="ledger-count">1 event</span>
+              </summary>
+              <div class="clean-drawer-body">
+                <div class="ledger-header">
+                  <span class="field-help">Filter every simulated transaction receipt below.</span>
+                  <div class="search-expand" id="ledger-search-wrap">
+                    <button
+                      type="button"
+                      class="search-expand-trigger"
+                      id="btn-ledger-search"
+                      aria-label="Search public activity history"
+                      aria-expanded="false"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                    <input
+                      type="search"
+                      class="search-expand-input"
+                      id="ledger-search-input"
+                      placeholder="Search history..."
+                      aria-label="Search public activity history"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button type="button" class="search-expand-clear" id="btn-ledger-search-clear" aria-label="Close filter" hidden>
+                      ×
+                    </button>
+                  </div>
                 </div>
-                <div class="search-expand" id="ledger-search-wrap">
-                  <button
-                    type="button"
-                    class="search-expand-trigger"
-                    id="btn-ledger-search"
-                    aria-label="Search public activity history"
-                    aria-expanded="false"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <circle cx="11" cy="11" r="7" />
-                      <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                  <input
-                    type="search"
-                    class="search-expand-input"
-                    id="ledger-search-input"
-                    placeholder="Search history…"
-                    aria-label="Search public activity history"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                  <button type="button" class="search-expand-clear" id="btn-ledger-search-clear" aria-label="Close filter" hidden>
-                    ×
-                  </button>
-                </div>
+                <ol class="ledger-list" id="ledger-list" aria-live="polite"></ol>
               </div>
-              <ol class="ledger-list" id="ledger-list" aria-live="polite"></ol>
-            </section>
+            </details>
           </div>
         </div>
       </section>
 
-      <!-- LANE 2: LIVE BSC TESTNET REAL ZAMA FHE STUDIO -->
+      <!-- LANE 2: LIVE BSC TESTNET REAL ZAMA FHE STUDIO (3-STEP SIMPLE FLOW) -->
       <section class="lane-panel" id="lane-testnet" aria-labelledby="testnet-title" hidden>
         <div class="section-head">
-          <h2 class="page-title" id="testnet-title">Live BNB Smart Chain Testnet (Chain 97)</h2>
+          <h2 class="page-title" id="testnet-title">Live BNB Smart Chain Testnet</h2>
           <p class="section-hint">
-            Run the <strong>real</strong> encrypted allocation and private claim mechanism on BNB Smart Chain Testnet with Zama FHEVM. Everything runs directly from your own browser wallet — you never share a private key or send tBNB to anyone else.
+            Run the <strong>real</strong> encrypted safe directly from your own browser wallet with Zama encryption. You never share a private key or send tBNB to anyone.
           </p>
         </div>
 
-        <!-- Card 1 & 2: Wallet + 1-Click Deploy -->
-        <div class="testnet-grid">
-          <div class="surface-card">
-            <div class="panel-header">
-              <div>
-                <h3 class="panel-title">1. Wallet &amp; Balances</h3>
-                <p class="panel-desc" id="wallet-status-desc">No wallet connected yet. On mobile, open this link inside MetaMask or Rabby's built-in browser.</p>
-              </div>
+        <!-- STEP 1: CONNECT & GET READY -->
+        <div class="surface-card vault-wire-card" id="live-step-setup">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">1. Connect &amp; Get Ready</h3>
+              <p class="panel-desc">Deploy your personal safe contract and prepare free encrypted test dollars.</p>
             </div>
-            <div class="kv-list">
-              <div class="kv-row">
-                <span class="kv-key">Connected Account</span>
-                <span class="kv-val mono-dim" id="wallet-address-out">Not connected</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">Active Chain</span>
-                <span class="kv-val mono-dim" id="wallet-chain-out">—</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">tBNB Gas Balance</span>
-                <span class="kv-val tabular" id="wallet-tbnb-out">—</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">USDCMock (Public)</span>
-                <span class="kv-val tabular" id="wallet-usdc-out">—</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">cUSDCMock (Encrypted)</span>
-                <span class="kv-val mono-dim" id="wallet-cusdc-out">Locked handle</span>
-              </div>
-            </div>
-            <div class="btn-row">
+            <span class="live-pill" id="live-setup-status-pill">Setup needed</span>
+          </div>
+
+          <!-- Collapsed ready summary once connected + contract set + cUSDC ready + operator authorized -->
+          <div class="setup-done-bar" id="live-setup-done-bar" hidden>
+            <span id="live-setup-done-text">Ready to create your safe · Test dollars ready</span>
+            <button type="button" class="ghost-btn" id="btn-live-toggle-setup">Manage</button>
+          </div>
+
+          <div id="live-setup-body">
+            <!-- Shown only when disconnected -->
+            <div class="live-connect-box" id="live-connect-box">
+              <p class="live-step-desc">Connect MetaMask or Rabby using the button below (or the top-right header button). Your wallet stays strictly inside this browser tab and never appears in shared links.</p>
               <button type="button" class="primary-btn" id="btn-connect-wallet">Connect Wallet</button>
-              <button type="button" class="secondary-btn" id="btn-switch-bsc" disabled>Switch to BSC Testnet (97)</button>
-              <button type="button" class="ghost-btn" id="btn-live-refresh-bal" hidden>Refresh</button>
-              <button type="button" class="ghost-btn" id="btn-disconnect-wallet" hidden>Disconnect</button>
             </div>
-            <p class="disabled-reason" id="switch-hint">Connect a wallet first to switch networks.</p>
-            <div class="indist-callout">
-              <strong>Link-safe privacy:</strong> Your wallet address stays strictly inside this browser tab — it is <em>never</em> placed into the page URL, cookies, or shared links.
-            </div>
-            <div class="feedback-banner" id="wallet-feedback" hidden role="status"></div>
-          </div>
 
-          <div class="surface-card">
-            <div class="panel-header">
-              <div>
-                <h3 class="panel-title">2. Deploy or Attach SilentWillVault</h3>
-                <p class="panel-desc">Keep your tBNB in your own wallet. Click Deploy below and MetaMask signs the deployment directly using Zama's official <code>cUSDCMock</code> address.</p>
+            <!-- Shown only when connected -->
+            <div id="live-connected-setup" hidden>
+              <div class="balance-strip" id="live-balance-strip">
+                <div class="balance-strip-items">
+                  <div class="balance-item">
+                    <span>tBNB Gas</span>
+                    <strong id="wallet-tbnb-out">-</strong>
+                  </div>
+                  <div class="balance-item">
+                    <span>USDCMock</span>
+                    <strong id="wallet-usdc-out">-</strong>
+                  </div>
+                  <div class="balance-item">
+                    <span>cUSDCMock (Private)</span>
+                    <strong id="wallet-cusdc-out">Hidden handle</strong>
+                  </div>
+                </div>
+                <div class="balance-strip-actions">
+                  <button type="button" class="ghost-btn" id="btn-live-decrypt-cusdc">Reveal</button>
+                  <button type="button" class="ghost-btn" id="btn-live-refresh-bal">Refresh</button>
+                </div>
               </div>
-            </div>
-            <div class="btn-row">
-              <button type="button" class="primary-btn" id="btn-live-deploy">Deploy SilentWillVault (1-Click)</button>
-              <button type="button" class="secondary-btn" id="btn-verify-rpc">Verify Zama Contracts</button>
-            </div>
-            <div class="field-group live-mt">
-              <label class="field-label" for="custom-vault-address">Active SilentWillVault address (BSC Testnet 97)</label>
-              <div class="inline-form">
-                <input
-                  type="text"
-                  id="custom-vault-address"
-                  class="text-input mono-input"
-                  placeholder="0x... (deploy above or paste existing vault)"
-                  autocomplete="off"
-                  spellcheck="false"
-                  aria-describedby="vault-addr-help"
-                />
-                <button type="button" class="secondary-btn" id="btn-save-vault-addr">Attach</button>
+
+              <div class="live-form-row live-mt">
+                <!-- Deploy Contract Box -->
+                <div class="live-smart-box" id="live-deploy-box">
+                  <div class="live-smart-head">
+                    <strong>Safe Contract</strong>
+                    <span class="live-status-tag" id="live-contract-tag">Not deployed</span>
+                  </div>
+                  <p class="live-step-desc" id="live-contract-summary">Deploy your own private SilentWillVault contract with 1 click using your tBNB.</p>
+                  <button type="button" class="primary-btn live-full-btn" id="btn-live-deploy">Deploy Safe Contract (1-Click)</button>
+                </div>
+
+                <!-- Smart Prepare Test Dollars Box (auto-skips Mint/Shield/Operator steps already done) -->
+                <div class="live-smart-box" id="live-dollars-box">
+                  <div class="live-smart-head">
+                    <strong>Private Test Dollars</strong>
+                    <span class="live-status-tag" id="live-operator-pill">Needs setup</span>
+                  </div>
+                  <p class="live-step-desc">Runs only what is missing: free mint, wrap into private cUSDCMock, and vault approval.</p>
+                  <div class="quick-chips" role="group" aria-label="Test dollar amount">
+                    <button type="button" class="chip-btn" data-live-prep="100">$100</button>
+                    <button type="button" class="chip-btn is-active" data-live-prep="500">$500</button>
+                    <button type="button" class="chip-btn" data-live-prep="1000">$1,000</button>
+                  </div>
+                  <button type="button" class="primary-btn live-full-btn" id="btn-live-prepare-dollars">Prepare Test Dollars ($500)</button>
+                </div>
               </div>
-              <p class="field-help" id="vault-addr-help">Deploy your own vault with 1 click or paste an existing 42-character 0x contract address.</p>
+
+              <p class="live-progress-line live-mt-sm" id="live-setup-progress" hidden role="status"></p>
             </div>
-            <div class="kv-list live-mt" id="zama-contracts-list"></div>
-            <div class="feedback-banner" id="deploy-feedback" hidden role="status"></div>
-            <div class="feedback-banner" id="rpc-feedback" hidden role="status"></div>
+
+            <!-- Advanced Contract Options -->
+            <details class="clean-drawer live-mt" id="live-advanced-drawer">
+              <summary>Advanced contract options</summary>
+              <div class="clean-drawer-body">
+                <div class="field-group">
+                  <label class="field-label" for="custom-vault-address">Attach an existing SilentWillVault address</label>
+                  <div class="inline-form">
+                    <input
+                      type="text"
+                      id="custom-vault-address"
+                      class="text-input mono-input"
+                      placeholder="0x... (42-character contract address)"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button type="button" class="secondary-btn" id="btn-save-vault-addr">Attach</button>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="secondary-btn" id="btn-verify-rpc">Verify Zama Contracts</button>
+                  <button type="button" class="ghost-btn" id="btn-switch-bsc">Switch to BNB Testnet</button>
+                </div>
+                <div class="kv-list" id="zama-contracts-list"></div>
+              </div>
+            </details>
           </div>
         </div>
 
-        <!-- Card 3: Prepare Private Test Dollars -->
-        <div class="surface-card vault-wire-card">
+        <!-- STEP 2: SET UP YOUR PRIVATE SAFE -->
+        <div class="surface-card vault-wire-card" id="live-step-create">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">3. Prepare Private Test Dollars (USDCMock → cUSDCMock)</h3>
-              <p class="panel-desc">All testnet dollars are 100% free and carry zero real value. Mint public test USDC, shield it into encrypted cUSDCMock, and approve your vault as operator.</p>
-            </div>
-            <span class="live-pill" id="live-operator-pill">Operator: Not checked</span>
-          </div>
-          <div class="live-action-grid">
-            <div class="live-step-box">
-              <span class="mini-step-num tabular">STEP A</span>
-              <strong>Mint Free USDCMock</strong>
-              <p class="live-step-desc">Calls verified <code>mint(to, amount)</code> on Zama's Chain 97 test dollar contract.</p>
-              <div class="inline-form">
-                <input type="number" id="live-mint-amount" class="text-input tabular" value="1000" min="1" step="1" aria-label="USDCMock amount to mint" />
-                <button type="button" class="secondary-btn" id="btn-live-mint">Mint</button>
-              </div>
-            </div>
-
-            <div class="live-step-box">
-              <span class="mini-step-num tabular">STEP B</span>
-              <strong>Shield into cUSDCMock</strong>
-              <p class="live-step-desc">Approves &amp; wraps public USDCMock into Zama ERC-7984 encrypted balance.</p>
-              <div class="inline-form">
-                <input type="number" id="live-shield-amount" class="text-input tabular" value="500" min="1" step="1" aria-label="USDCMock amount to shield" />
-                <button type="button" class="secondary-btn" id="btn-live-shield">Shield</button>
-              </div>
-            </div>
-
-            <div class="live-step-box">
-              <span class="mini-step-num tabular">STEP C</span>
-              <strong>Authorize Vault Operator</strong>
-              <p class="live-step-desc">Lets your deployed vault pull your encrypted deposit safely (30-day expiry).</p>
-              <button type="button" class="secondary-btn live-full-btn" id="btn-live-operator">Authorize Vault (setOperator)</button>
-            </div>
-
-            <div class="live-step-box">
-              <span class="mini-step-num tabular">STEP D</span>
-              <strong>Check Private Balance</strong>
-              <p class="live-step-desc">Signs an explicit Zama permit to reveal your own encrypted cUSDCMock balance.</p>
-              <button type="button" class="secondary-btn live-full-btn" id="btn-live-decrypt-cusdc">Decrypt My cUSDCMock</button>
-            </div>
-          </div>
-          <div class="feedback-banner" id="token-feedback" hidden role="status"></div>
-        </div>
-
-        <!-- Card 4: Create Encrypted Vault & Deposit -->
-        <div class="surface-card vault-wire-card">
-          <div class="panel-header">
-            <div>
-              <h3 class="panel-title">4. Create Encrypted 4-Slot Vault &amp; Deposit</h3>
-              <p class="panel-desc">Zama encrypts all 4 split percentages (<code>euint16[4]</code>) and your deposit (<code>euint64</code>) inside your browser before sending them onchain. First encryption takes ~10–25 seconds to verify keys.</p>
+              <h3 class="panel-title">2. Set Up Your Private Safe</h3>
+              <p class="panel-desc">Choose how much to lock, how many people can claim, and who can unlock it in an emergency. Everything encrypts inside your browser first.</p>
             </div>
             <span class="live-pill tabular" id="live-split-sum-pill">Total: 100%</span>
           </div>
 
-          <div class="live-form-row">
-            <div class="field-group">
-              <label class="field-label" for="live-release-mode">Release Mode (easy testing presets)</label>
-              <select id="live-release-mode" class="text-input">
-                <option value="quick60">Quick Solo Test — Scheduled unlock in 60 seconds</option>
-                <option value="guardian1">Self-Guardian Test — 1-of-1 guardian (your wallet) + 30s veto</option>
-                <option value="family23">Family Mode — 2-of-3 guardians + 3-day veto window</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="live-preset-type">Vault Preset Label</label>
-              <select id="live-preset-type" class="text-input">
-                <option value="0">Family Will &amp; Emergency Recovery</option>
-                <option value="1">Private Team Bonus &amp; Vesting</option>
-                <option value="2">Discreet Tuition &amp; Syndicate Split</option>
-              </select>
+          <div class="field-group">
+            <label class="field-label" for="live-deposit-amount">Amount to lock (private cUSDCMock)</label>
+            <div class="live-form-row">
+              <input type="number" id="live-deposit-amount" class="text-input tabular" value="100" min="1" step="1" />
+              <div class="quick-chips" role="group" aria-label="Quick lock amounts">
+                <button type="button" class="chip-btn" data-live-deposit="50">$50</button>
+                <button type="button" class="chip-btn is-active" data-live-deposit="100">$100</button>
+                <button type="button" class="chip-btn" data-live-deposit="500">$500</button>
+              </div>
             </div>
           </div>
 
-          <div class="field-group live-mt" id="live-guardians-group" hidden>
-            <label class="field-label">Guardian Addresses (distinct 0x addresses)</label>
+          <div class="live-divider"></div>
+
+          <!-- Recipient Count Picker -->
+          <div class="count-picker-row">
+            <span class="count-picker-label">How many people can claim?</span>
+            <div class="count-picker" id="live-recipient-count-picker" role="group" aria-label="Number of people who can claim">
+              <button type="button" class="count-pill" data-live-recipients="1">1</button>
+              <button type="button" class="count-pill is-active" data-live-recipients="2">2</button>
+              <button type="button" class="count-pill" data-live-recipients="3">3</button>
+              <button type="button" class="count-pill" data-live-recipients="4">4</button>
+            </div>
+          </div>
+
+          <div class="live-slots-grid">
+            <div class="live-slot-card" id="live-slot-card-0">
+              <span class="mini-step-num">PERSON 1 (Residuary)</span>
+              <input type="text" id="live-ben-0" class="text-input mono-input" placeholder="Your wallet auto-fills here" spellcheck="false" aria-label="Person 1 wallet address" />
+              <div class="inline-form">
+                <input type="number" id="live-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Person 1 percentage" />
+                <span class="live-unit">%</span>
+              </div>
+            </div>
+            <div class="live-slot-card" id="live-slot-card-1">
+              <span class="mini-step-num">PERSON 2</span>
+              <input type="text" id="live-ben-1" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa1" spellcheck="false" aria-label="Person 2 wallet address" />
+              <div class="inline-form">
+                <input type="number" id="live-pct-1" class="text-input tabular live-pct-input" value="30" min="0" max="100" step="0.01" aria-label="Person 2 percentage" />
+                <span class="live-unit">%</span>
+              </div>
+            </div>
+            <div class="live-slot-card" id="live-slot-card-2" hidden>
+              <span class="mini-step-num">PERSON 3</span>
+              <input type="text" id="live-ben-2" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa2" spellcheck="false" aria-label="Person 3 wallet address" />
+              <div class="inline-form">
+                <input type="number" id="live-pct-2" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Person 3 percentage" />
+                <span class="live-unit">%</span>
+              </div>
+            </div>
+            <div class="live-slot-card" id="live-slot-card-3" hidden>
+              <span class="mini-step-num">PERSON 4</span>
+              <input type="text" id="live-ben-3" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa3" spellcheck="false" aria-label="Person 4 wallet address" />
+              <div class="inline-form">
+                <input type="number" id="live-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Person 4 percentage" />
+                <span class="live-unit">%</span>
+              </div>
+            </div>
+          </div>
+
+          <details class="clean-drawer live-mt-sm" id="live-zero-slots-drawer">
+            <summary id="live-zero-slots-summary">Hidden 0% privacy slots (2 auto-padded)</summary>
+            <div class="clean-drawer-body">
+              <p class="field-help">Every safe keeps 4 encrypted slots onchain so outsiders cannot tell how many real people are included. Unused slots stay silently at 0%.</p>
+              <div class="kv-list" id="live-zero-slots-list"></div>
+            </div>
+          </details>
+
+          <div class="live-divider"></div>
+
+          <!-- Guardian Count Picker -->
+          <div class="count-picker-row">
+            <span class="count-picker-label">How many trusted guardians?</span>
+            <div class="count-picker" id="live-guardian-count-picker" role="group" aria-label="Number of trusted guardians">
+              <button type="button" class="count-pill is-active" data-live-guardians="0">0</button>
+              <button type="button" class="count-pill" data-live-guardians="1">1</button>
+              <button type="button" class="count-pill" data-live-guardians="2">2</button>
+              <button type="button" class="count-pill" data-live-guardians="3">3</button>
+            </div>
+          </div>
+
+          <!-- Shown when 0 guardians (Timer unlock) -->
+          <div id="live-timer-wrap">
+            <span class="field-label">Automatic unlock timer</span>
+            <div class="quick-chips live-mt-sm" id="live-unlock-timer-chips" role="group" aria-label="Unlock timer">
+              <button type="button" class="chip-btn is-active" data-unlock-sec="60">60s Test</button>
+              <button type="button" class="chip-btn" data-unlock-sec="86400">1 Day</button>
+              <button type="button" class="chip-btn" data-unlock-sec="604800">7 Days</button>
+              <button type="button" class="chip-btn" data-unlock-sec="2592000">30 Days</button>
+            </div>
+          </div>
+
+          <!-- Shown when 1-3 guardians -->
+          <div id="live-guardians-group" hidden>
             <div class="live-guardians-grid">
               <input type="text" id="live-g0" class="text-input mono-input" placeholder="Guardian 1 (0x...)" spellcheck="false" />
-              <input type="text" id="live-g1" class="text-input mono-input" placeholder="Guardian 2 (0x...)" spellcheck="false" />
-              <input type="text" id="live-g2" class="text-input mono-input" placeholder="Guardian 3 (0x...)" spellcheck="false" />
+              <input type="text" id="live-g1" class="text-input mono-input" placeholder="Guardian 2 (0x...)" spellcheck="false" hidden />
+              <input type="text" id="live-g2" class="text-input mono-input" placeholder="Guardian 3 (0x...)" spellcheck="false" hidden />
             </div>
-          </div>
-
-          <div class="live-slots-grid live-mt">
-            <div class="live-slot-card">
-              <span class="mini-step-num">SLOT 1 (Residuary)</span>
-              <input type="text" id="live-ben-0" class="text-input mono-input" placeholder="Your wallet auto-fills here" spellcheck="false" aria-label="Slot 1 address" />
-              <div class="inline-form">
-                <input type="number" id="live-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Slot 1 percentage" />
-                <span class="live-unit">%</span>
+            <div class="live-form-row live-mt-sm">
+              <div>
+                <span class="field-label">Approvals needed</span>
+                <div class="count-picker live-mt-sm" id="live-threshold-picker" role="group" aria-label="Guardian approvals needed"></div>
               </div>
-            </div>
-            <div class="live-slot-card">
-              <span class="mini-step-num">SLOT 2</span>
-              <input type="text" id="live-ben-1" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa1" spellcheck="false" aria-label="Slot 2 address" />
-              <div class="inline-form">
-                <input type="number" id="live-pct-1" class="text-input tabular live-pct-input" value="20" min="0" max="100" step="0.01" aria-label="Slot 2 percentage" />
-                <span class="live-unit">%</span>
-              </div>
-            </div>
-            <div class="live-slot-card">
-              <span class="mini-step-num">SLOT 3</span>
-              <input type="text" id="live-ben-2" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa2" spellcheck="false" aria-label="Slot 3 address" />
-              <div class="inline-form">
-                <input type="number" id="live-pct-2" class="text-input tabular live-pct-input" value="10" min="0" max="100" step="0.01" aria-label="Slot 3 percentage" />
-                <span class="live-unit">%</span>
-              </div>
-            </div>
-            <div class="live-slot-card">
-              <span class="mini-step-num">SLOT 4 (0% Test)</span>
-              <input type="text" id="live-ben-3" class="text-input mono-input" value="0x000000000000000000000000000000000000dEa3" spellcheck="false" aria-label="Slot 4 address" />
-              <div class="inline-form">
-                <input type="number" id="live-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Slot 4 percentage" />
-                <span class="live-unit">%</span>
+              <div>
+                <span class="field-label">Safety veto window</span>
+                <div class="quick-chips live-mt-sm" id="live-veto-chips" role="group" aria-label="Safety veto window">
+                  <button type="button" class="chip-btn is-active" data-veto-sec="30">30s Test</button>
+                  <button type="button" class="chip-btn" data-veto-sec="259200">3 Days</button>
+                  <button type="button" class="chip-btn" data-veto-sec="604800">7 Days</button>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="btn-row live-mt">
-            <button type="button" class="primary-btn" id="btn-live-create-vault">Encrypt Splits &amp; Create Vault</button>
+            <button type="button" class="primary-btn live-full-btn" id="btn-live-create-and-lock">Create &amp; Lock Safe ($100)</button>
           </div>
+          <p class="field-help live-mt-sm">One button encrypts your splits, creates your safe, and deposits your encrypted dollars in 2 quick wallet confirmations. First encryption takes ~10 to 25 seconds.</p>
+          <p class="live-progress-line live-mt-sm" id="live-create-progress" hidden role="status"></p>
 
-          <div class="live-divider"></div>
-
-          <div class="live-form-row">
-            <div class="field-group">
-              <label class="field-label" for="live-deposit-vault-id">Vault ID to fund</label>
-              <input type="number" id="live-vault-id" class="text-input tabular" value="1" min="1" step="1" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="live-deposit-amount">Encrypted Deposit Amount (cUSDCMock)</label>
-              <div class="inline-form">
-                <input type="number" id="live-deposit-amount" class="text-input tabular" value="100" min="1" step="1" />
-                <button type="button" class="primary-btn" id="btn-live-deposit">Encrypt &amp; Deposit</button>
+          <details class="clean-drawer live-mt" id="live-more-options-drawer">
+            <summary>More options &amp; load existing vault</summary>
+            <div class="clean-drawer-body">
+              <div class="field-group">
+                <label class="field-label" for="live-preset-type">Vault preset label</label>
+                <select id="live-preset-type" class="text-input">
+                  <option value="0">Family Will &amp; Emergency Recovery</option>
+                  <option value="1">Private Team Bonus &amp; Vesting</option>
+                  <option value="2">Discreet Tuition &amp; Syndicate Split</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="live-vault-id">Load an existing Vault ID</label>
+                <div class="inline-form">
+                  <input type="number" id="live-vault-id" class="text-input tabular" value="1" min="1" step="1" />
+                  <button type="button" class="secondary-btn" id="btn-live-load-vault">Load Vault</button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="feedback-banner" id="create-feedback" hidden role="status"></div>
+          </details>
         </div>
 
-        <!-- Card 5: Silent Sync, Unlock, Claim & Real Zama KMS Private Decryption -->
-        <div class="surface-card vault-wire-card">
+        <!-- STEP 3: MANAGE & CLAIM SAFE (Hidden until a vault is created or loaded) -->
+        <div class="surface-card vault-wire-card" id="live-step-manage" hidden>
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">5. Silent Edit, Unlock, Private Claim &amp; Decrypt</h3>
-              <p class="panel-desc">Inspect raw onchain ciphertext handles, push an indistinguishable <code>syncTrust()</code> update, trigger unlock, pull-claim your encrypted payout, and decrypt privately via your wallet signature.</p>
+              <h3 class="panel-title" id="live-manage-title">3. Vault #1</h3>
+              <p class="panel-desc">Track your safe, make silent percentage edits, unlock when needed, and reveal your own private payout.</p>
             </div>
-            <button type="button" class="secondary-btn" id="btn-live-refresh-vault">Refresh Onchain State</button>
+            <div class="balance-strip-actions">
+              <span class="live-pill" id="live-meta-state">Active</span>
+              <button type="button" class="ghost-btn" id="btn-live-refresh-vault">Refresh</button>
+            </div>
           </div>
 
-          <div class="kv-list" id="live-vault-meta-list">
-            <div class="kv-row">
-              <span class="kv-key">Vault State</span>
-              <span class="kv-val mono-dim" id="live-meta-state">Click Refresh after creating a vault</span>
-            </div>
+          <div class="setup-done-bar" id="live-finish-deposit-bar" hidden>
+            <span>Vault created! Finish your encrypted deposit to lock your funds.</span>
+            <button type="button" class="primary-btn" id="btn-live-finish-deposit">Finish Deposit Now</button>
+          </div>
+
+          <div class="kv-list live-mt-sm" id="live-vault-meta-list">
             <div class="kv-row">
               <span class="kv-key">Unlock / Veto Status</span>
-              <span class="kv-val tabular" id="live-meta-unlock">—</span>
+              <span class="kv-val tabular" id="live-meta-unlock">-</span>
             </div>
             <div class="kv-row">
-              <span class="kv-key">syncCount / triggerEpoch</span>
-              <span class="kv-val tabular" id="live-meta-counters">—</span>
+              <span class="kv-key">Updates / Round</span>
+              <span class="kv-val tabular" id="live-meta-counters">-</span>
             </div>
             <div class="kv-row">
               <span class="kv-key">Your Wallet Role</span>
-              <span class="kv-val" id="live-meta-role">—</span>
+              <span class="kv-val" id="live-meta-role">-</span>
             </div>
             <div class="kv-row">
-              <span class="kv-key">Public Principal Handle</span>
-              <span class="kv-val mono-dim" id="live-meta-handle">—</span>
+              <span class="kv-key">Public Encrypted Handle</span>
+              <span class="kv-val mono-dim" id="live-meta-handle">-</span>
             </div>
           </div>
 
-          <div class="btn-row live-mt">
-            <button type="button" class="secondary-btn" id="btn-live-sync-trust">Re-Encrypt Splits &amp; syncTrust()</button>
-            <button type="button" class="secondary-btn" id="btn-live-approve-trigger">Guardian Approve Trigger</button>
-            <button type="button" class="secondary-btn" id="btn-live-activate">Activate Vault</button>
-            <button type="button" class="primary-btn" id="btn-live-claim">Claim My Private Share</button>
+          <div class="live-manage-actions live-mt">
+            <button type="button" class="secondary-btn" id="btn-live-approve-trigger" hidden>Approve Emergency Unlock</button>
+            <button type="button" class="primary-btn" id="btn-live-activate" hidden>Unlock Safe Now</button>
+            <button type="button" class="danger-outline-btn" id="btn-live-veto" hidden>I'm Fine, Cancel Unlock</button>
+            <button type="button" class="primary-btn" id="btn-live-claim" hidden>Claim My Private Share</button>
+            <button type="button" class="primary-btn" id="btn-live-decrypt-vault">Reveal My Private Values</button>
           </div>
-          <p class="field-help live-mt-sm">Tip: <strong>Re-Encrypt Splits &amp; syncTrust()</strong> uses the 4 percentage boxes in Section 4 above so you can silently change any slot (for example 20% → 0%).</p>
 
-          <div class="live-divider"></div>
+          <p class="live-progress-line live-mt-sm" id="live-manage-progress" hidden role="status"></p>
 
-          <div class="panel-header">
-            <div>
-              <h4 class="panel-subtitle">Private Zama KMS Decryption (Wallet Signature Required)</h4>
-              <p class="panel-desc">Only your wallet can ask the Zama KMS to reveal values allowed by the contract ACL. Public observers on BscScan only see opaque <code>0x…</code> handles.</p>
-            </div>
-            <button type="button" class="primary-btn" id="btn-live-decrypt-vault">Sign Permit &amp; Decrypt My Values</button>
-          </div>
-          <div class="kv-list" id="live-decrypted-results">
-            <div class="kv-row">
-              <span class="kv-key">Status</span>
-              <span class="kv-val mono-dim">Locked until you click Sign Permit &amp; Decrypt</span>
-            </div>
-          </div>
-          <div class="feedback-banner" id="action-feedback" hidden role="status"></div>
-        </div>
+          <div class="kv-list live-mt" id="live-decrypted-results" hidden></div>
 
-        <!-- Card 6: Session Onchain Proof Log -->
-        <div class="surface-card vault-wire-card">
-          <div class="panel-header">
-            <div>
-              <h3 class="panel-title">6. Session Proof Log (BscScan Testnet Links)</h3>
-              <p class="panel-desc">Real confirmed transactions executed in this browser tab. Copy this JSON anytime to update your submission proof.</p>
+          <!-- Inline Silent Split Editor -->
+          <details class="clean-drawer live-mt" id="live-edit-split-drawer">
+            <summary>Quietly change secret percentages</summary>
+            <div class="clean-drawer-body">
+              <div class="live-smart-head">
+                <p class="field-help">Updates all 4 encrypted slots onchain with an identical public footprint (for example, quietly cut someone to 0%).</p>
+                <span class="live-pill tabular" id="live-edit-sum-pill">Total: 100%</span>
+              </div>
+              <div class="live-slots-grid">
+                <div class="live-split-row">
+                  <span class="field-label">Person 1</span>
+                  <div class="inline-form">
+                    <input type="number" id="live-edit-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Edit person 1 percentage" />
+                    <span class="live-unit">%</span>
+                  </div>
+                </div>
+                <div class="live-split-row">
+                  <span class="field-label">Person 2</span>
+                  <div class="inline-form">
+                    <input type="number" id="live-edit-pct-1" class="text-input tabular live-pct-input" value="30" min="0" max="100" step="0.01" aria-label="Edit person 2 percentage" />
+                    <span class="live-unit">%</span>
+                  </div>
+                </div>
+                <div class="live-split-row">
+                  <span class="field-label">Person 3</span>
+                  <div class="inline-form">
+                    <input type="number" id="live-edit-pct-2" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 3 percentage" />
+                    <span class="live-unit">%</span>
+                  </div>
+                </div>
+                <div class="live-split-row">
+                  <span class="field-label">Person 4</span>
+                  <div class="inline-form">
+                    <input type="number" id="live-edit-pct-3" class="text-input tabular live-pct-input" value="0" min="0" max="100" step="0.01" aria-label="Edit person 4 percentage" />
+                    <span class="live-unit">%</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="primary-btn" id="btn-live-sync-trust">Save Secret Split</button>
             </div>
-            <button type="button" class="secondary-btn" id="btn-live-copy-proof">Copy Proof JSON</button>
-          </div>
-          <ol class="ledger-list" id="live-proof-log">
-            <li class="ledger-empty">No live Chain 97 transactions sent in this tab yet.</li>
-          </ol>
+          </details>
+
+          <!-- Collapsible Proof Log -->
+          <details class="clean-drawer live-mt-sm" id="live-proof-drawer">
+            <summary id="live-proof-summary">Transaction Proof Log (0)</summary>
+            <div class="clean-drawer-body">
+              <div class="btn-row">
+                <button type="button" class="secondary-btn" id="btn-live-copy-proof">Copy Proof JSON</button>
+              </div>
+              <ol class="ledger-list" id="live-proof-log">
+                <li class="ledger-empty">No live Chain 97 transactions sent in this tab yet.</li>
+              </ol>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -904,8 +1026,8 @@
             <ul class="clean-list">
               <li><strong>Plaintext wrap amounts:</strong> Wrapping public USDC into cUSDC reveals the deposit amount if done in one hop. Mitigate with staged wraps or already-shielded cUSDC inflows.</li>
               <li><strong>Public recipient list:</strong> EVM ERC-7984 requires plaintext <code>to</code> addresses. SilentWill fixes every vault to exactly 4 slots (padded with burner/self addresses) and forces 0% slots through identical claim calls.</li>
-              <li><strong>Immutable ACL grants:</strong> Zama FHE ACL permissions cannot be revoked once granted — so weights are never shared with beneficiaries or auditors, only a beneficiary's own single post-claim receipt.</li>
-              <li><strong>Testnet broadcast status:</strong> Full Hardhat 3 contract suite and local 10/10 invariant tests are complete; live Chain 97 deployment awaits free tBNB gas funding.</li>
+              <li><strong>Immutable ACL grants:</strong> Zama FHE ACL permissions cannot be revoked once granted, so weights are never shared with beneficiaries or auditors, only a beneficiary's own single post-claim receipt.</li>
+              <li><strong>Testnet broadcast status:</strong> Full Hardhat 3 contract suite and local 10/10 invariant tests pass, and 1-click self-custodial deployment is live inside the BSC Testnet tab.</li>
             </ul>
           </div>
 
@@ -962,7 +1084,7 @@
     <!-- Toast Region (hover/focus pauses timer, dedupes repeats, error persists) -->
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- First-Visit 12-Step Blurred Spotlight Button Tour -->
+    <!-- First-Visit 8-Step Blurred Spotlight Button Tour -->
     <div class="spotlight-stage" id="spotlight-stage" hidden aria-hidden="true">
       <div class="spot-pane" id="spot-pane-top"></div>
       <div class="spot-pane" id="spot-pane-bottom"></div>
@@ -990,7 +1112,7 @@
         aria-describedby="guide-step-body"
       >
         <div class="guide-top">
-          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 12</span>
+          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 8</span>
           <button type="button" class="guide-skip-btn" id="btn-guide-skip">Skip</button>
         </div>
 
@@ -1000,7 +1122,7 @@
 
         <h2 class="guide-title" id="guide-step-title">Welcome to SilentWill</h2>
         <p class="guide-body" id="guide-step-body">
-          Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money — tap Start Tour and I'll shine a spotlight on each button one by one.
+          Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money. Tap Start Tour and I will shine a spotlight on each button one by one.
         </p>
 
         <div class="guide-dots" id="guide-dots" role="tablist" aria-label="Tour steps"></div>
@@ -1013,7 +1135,7 @@
     </div>
 
     <footer class="site-footer">
-      <p>SilentWill — Confidential Programmable Trusts on BNB Smart Chain Testnet · Demo uses simulated ciphertexts in Story Mode with zero real funds.</p>
+      <p>SilentWill: Confidential Programmable Trusts on BNB Smart Chain Testnet · Demo uses simulated ciphertexts in Story Mode with zero real funds.</p>
     </footer>
   </div>
 

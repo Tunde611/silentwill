@@ -1,4 +1,4 @@
-// SilentWill Landing Page — Stateless URL guard + subtle tactile motion
+// SilentWill Landing Page: Stateless URL guard + subtle tactile motion
 
 function sanitizeUrlWalletParams() {
   try {

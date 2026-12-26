@@ -11,7 +11,7 @@ export const PRESETS = [
     key: "family",
     title: "Family Will & Emergency Recovery",
     meta: "2-of-3 Trusted People · 3-day safety timer",
-    desc: "Protect crypto savings if something happens or you lose access — without exposing balances or sparking family fights.",
+    desc: "Protect crypto savings if something happens or you lose access, without exposing balances or sparking family fights.",
     amountMicro: 10_000_000_000n,
     weightsBps: [7000, 3000, 0, 0],
     slots: [

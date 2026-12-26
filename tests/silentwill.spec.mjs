@@ -512,7 +512,7 @@ describe("SilentWillVault Invariant Reference Engine", () => {
     assert.throws(() => sim.fhe.userDecrypt(v.principal, ADDR.stranger), /ACL_DENIED/);
     assert.throws(() => sim.fhe.userDecrypt(v.weightsBps[0], ADDR.h0), /ACL_DENIED/);
 
-    // Selective auditor gets ONLY principal (from grantor) and r0 (from heir 0) — NEVER r1
+    // Selective auditor gets ONLY principal (from grantor) and r0 (from heir 0), NEVER r1
     sim.setAuditor(id, ADDR.grantor, ADDR.auditor);
     sim.grantReceiptToAuditor(id, ADDR.h0, ADDR.auditor);
     assert.equal(sim.fhe.userDecrypt(v.principal, ADDR.auditor), 10_000_000n);

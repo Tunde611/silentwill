@@ -1,8 +1,8 @@
 # SilentWill
 
-**Confidential Programmable Trusts & Emergency Recovery on BNB Chain — powered by Zama FHEVM & ERC-7984.**
+**Confidential Programmable Trusts & Emergency Recovery on BNB Chain, powered by Zama FHEVM & ERC-7984.**
 
-Built for the **BNB Chain Privacy Hackathon — Zama Track** (*Confidential Onchain Finance*, \$10,000 in cUSDT, up to 5 winners).
+Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain Finance*, \$10,000 in cUSDT, up to 5 winners).
 
 - **Live Web App (Landing Page -> Launch App):** https://silentwill-824579265340.europe-west2.run.app
 - **Public GitHub Repository:** https://github.com/Tunde611/silentwill
@@ -11,9 +11,9 @@ Built for the **BNB Chain Privacy Hackathon — Zama Track** (*Confidential Onch
 
 ## App Experience
 
-- **`/` — Landing Page:** Gold crest emblem, plain-English overview, 3-step explainer, 3 preset launch links, honest privacy summary, and **Launch App →** button.
-- **`/app` — Interactive App:**
-  - **Vault Story Mode** (zero-risk pretend demo) with a 12-step blurred single-button spotlight onboarding tour.
+- **`/`: Landing Page:** Gold crest emblem, plain-English overview, 3-step explainer, 3 preset launch links, honest privacy summary, and **Launch App →** button.
+- **`/app`: Interactive App:**
+  - **Vault Story Mode** (zero-risk pretend demo) with an 8-step blurred single-button spotlight onboarding tour.
   - **Live BSC Testnet Studio (Chain 97):** Self-hosted `@zama-fhe/sdk` `3.10.0` browser WASM bundle + compiled `SilentWillVault` artifact allowing **1-click MetaMask deployment using your own `tBNB`** (zero private keys shared), `USDCMock` minting, shielding into `cUSDCMock`, `setOperator`, encrypted vault creation (`euint16[4]` splits), encrypted deposits (`euint64`), silent `syncTrust()`, unlock/activate, zero-masked private `claim()`, and real wallet-signed Zama KMS decryption.
   - **Security & Proof Tab:** Honest privacy boundary matrix, limitations, and live `proof.json` verification status.
 
@@ -40,11 +40,11 @@ Built for the **BNB Chain Privacy Hackathon — Zama Track** (*Confidential Onch
 
 ---
 
-## Quick Start (1-Click Browser Deployment — No Coding Needed)
+## Quick Start (1-Click Browser Deployment, No Coding Needed)
 
 1. Open https://silentwill-824579265340.europe-west2.run.app and click **Launch App**.
 2. Switch to the **BSC Testnet** tab and connect MetaMask or Rabby on **BNB Smart Chain Testnet (Chain ID 97)**.
-3. Click **Deploy SilentWillVault (1-Click)** — MetaMask deploys directly using your own `tBNB` (**never share your private key or send `tBNB` to anyone**).
+3. Click **Deploy SilentWillVault (1-Click)**. MetaMask deploys directly using your own `tBNB` (**never share your private key or send `tBNB` to anyone**).
 4. Run **Mint Free USDCMock → Shield into cUSDCMock → Authorize Vault (`setOperator`) → Encrypt Splits & Create Vault → Encrypt & Deposit**.
 5. Wait 60 seconds (in Quick Solo Test mode) or use guardian approval, click **Activate Vault → Claim My Private Share → Sign Permit & Decrypt My Values**.
 
