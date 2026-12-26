@@ -35,6 +35,7 @@
   },
   "bscTestnet": {
     "chainId": 97,
+    "explorerBaseUrl": "https://testnet.bscscan.com",
     "status": "ready_for_1click_wallet_deploy",
     "note": "No fake transaction hashes. Real compiled SilentWillVault artifact and real @zama-fhe/sdk 3.10.0 browser WASM bundle are live in the BSC Testnet console so you deploy directly with your own MetaMask tBNB without sharing private keys.",
     "zamaOfficialContracts": {
@@ -46,6 +47,11 @@
       "sdkVersion": "@zama-fhe/sdk 3.10.0"
     },
     "vaultAddress": null,
+    "txs": {
+      "createVault": null,
+      "syncTrust": null,
+      "claim": null
+    },
     "transactions": []
   }
 }

@@ -2,13 +2,16 @@
 // for live BNB Smart Chain Testnet (Chain ID 97) operations.
 // Zero wallet addresses are ever stored in URLs, cookies, or localStorage.
 
+import { PROOF_FALLBACK } from "./proof-fallback.js";
+
 export const OFFICIAL_USDC_MOCK = "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC";
 export const OFFICIAL_CUSDC_MOCK = "0xbD875FBC6048461f703691793049Da082CeF9e78";
 export const BSC_TESTNET_RPC = "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
 export const BSC_TESTNET_EXPLORER = "https://testnet.bscscan.com";
 export const ZERO_HANDLE = "0x" + "0".repeat(64);
-// Optional shared BNB Testnet SilentWillVault contract address (empty until a shared default is set)
-export const DEFAULT_VAULT_CONTRACT = "";
+// Optional shared BNB Testnet SilentWillVault contract address (pinned once deployed on Chain 97)
+export const SHARED_DEMO_VAULT_CONTRACT = PROOF_FALLBACK.bscTestnet?.vaultAddress || "";
+export const DEFAULT_VAULT_CONTRACT = SHARED_DEMO_VAULT_CONTRACT;
 
 const ERC20_MINT_ABI = [
   {
@@ -382,6 +385,7 @@ export async function createEncryptedVault({
   weightsBps,
   onStage,
 }) {
+  onStage?.("Initializing Zama FHE...", 0);
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
   const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
@@ -429,14 +433,14 @@ export async function createEncryptedVault({
     }
   }
 
-  onStage?.("Downloading Zama key & encrypting 4 secret splits in your browser...");
+  onStage?.("Encrypting 4 slots locally in your browser...", 1);
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: cleanWeights.map((v) => ({ value: v, type: "euint16" })),
   });
 
-  onStage?.("Confirm createVault transaction in your wallet...");
+  onStage?.("Waiting for wallet signature (createVault)...", 2);
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
@@ -454,7 +458,7 @@ export async function createEncryptedVault({
     ],
   });
 
-  onStage?.("Waiting for BSC Testnet confirmation...");
+  onStage?.("Confirming on BSC Testnet...", 3);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("createVault transaction reverted.");
 
@@ -493,6 +497,7 @@ export async function depositEncryptedToVault({
   amountHuman,
   onStage,
 }) {
+  onStage?.("Initializing Zama FHE...", 0);
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
   const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
@@ -509,26 +514,26 @@ export async function depositEncryptedToVault({
     })
     .catch(() => false);
   if (!isOp) {
-    onStage?.("Authorizing your safe contract to hold private dollars (confirm in wallet)...");
+    onStage?.("Waiting for wallet signature (authorize vault operator)...", 2);
     const opRes = await authorizeVaultOperator(address, vaultAddr, 30);
     operatorTxHash = opRes.txHash || "";
   }
 
-  onStage?.("Encrypting deposit amount locally with Zama FHE...");
+  onStage?.("Encrypting deposit amount locally with Zama FHE...", 1);
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: [{ value: raw, type: "euint64" }],
   });
 
-  onStage?.("Confirm encrypted deposit in your wallet...");
+  onStage?.("Waiting for wallet signature (encrypted deposit)...", 2);
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
     functionName: "deposit",
     args: [BigInt(vaultId), encryptedValues[0], inputProof],
   });
-  onStage?.("Waiting for BSC Testnet confirmation...");
+  onStage?.("Confirming on BSC Testnet...", 3);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("deposit transaction reverted.");
   return {
@@ -546,19 +551,20 @@ export async function syncLiveTrust({
   weightsBps,
   onStage,
 }) {
+  onStage?.("Initializing Zama FHE...", 0);
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
   const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const cleanWeights = validateWeightsBps(weightsBps);
 
-  onStage?.("Re-encrypting all 4 secret splits in your browser...");
+  onStage?.("Encrypting 4 slots locally in your browser...", 1);
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: cleanWeights.map((v) => ({ value: v, type: "euint16" })),
   });
 
-  onStage?.("Confirm unified syncTrust() in your wallet...");
+  onStage?.("Waiting for wallet signature (syncTrust)...", 2);
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
@@ -569,7 +575,7 @@ export async function syncLiveTrust({
       inputProof,
     ],
   });
-  onStage?.("Waiting for BSC Testnet confirmation...");
+  onStage?.("Confirming on BSC Testnet...", 3);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("syncTrust transaction reverted.");
   return { txHash, encryptedHandles: encryptedValues };

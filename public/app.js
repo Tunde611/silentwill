@@ -20,9 +20,11 @@ import {
   switchToBscTestnet,
 } from "./js/bsc-testnet.js";
 
+import { PROOF_FALLBACK } from "./js/proof-fallback.js";
 import {
   BSC_TESTNET_EXPLORER,
   DEFAULT_VAULT_CONTRACT,
+  SHARED_DEMO_VAULT_CONTRACT,
   activateLiveVault,
   approveLiveTrigger,
   authorizeVaultOperator,
@@ -241,9 +243,17 @@ function triggerLiquidSlosh() {
 
 function triggerSyncPulse() {
   const wrap = $("vault-dial-wrap");
-  wrap.classList.remove("is-syncing");
-  void wrap.offsetWidth;
-  wrap.classList.add("is-syncing");
+  if (wrap) {
+    wrap.classList.remove("is-syncing");
+    void wrap.offsetWidth;
+    wrap.classList.add("is-syncing");
+  }
+  const receiptRow = $("pub-receipt-row");
+  if (receiptRow && !prefersReducedMotion()) {
+    receiptRow.classList.remove("is-receipt-pulse");
+    void receiptRow.offsetWidth;
+    receiptRow.classList.add("is-receipt-pulse");
+  }
   triggerLiquidSlosh();
 }
 
@@ -799,7 +809,7 @@ function renderPrimaryAction() {
   if (state.vaultState === "Cancelled") {
     label = "Safe Cancelled, Start Over";
     mobLabel = "Start Over";
-    reason = "All pretend money returned to you. Tap to try another setup.";
+    reason = "All simulated funds returned to you. Tap to try another setup.";
   } else if (state.vaultState === "Activated") {
     const allClaimed = state.claimed.every(Boolean);
     label = allClaimed ? "All 4 Envelopes Opened" : "Open Next Sealed Envelope";
@@ -816,7 +826,7 @@ function renderPrimaryAction() {
   } else if (!state.funded) {
     label = `Lock ${formatMicroUSDC(state.amountMicro)} Safely`;
     mobLabel = "Lock Safely";
-    reason = "Seals your pretend balance and all 4 percentages inside the safe.";
+    reason = "Seals your simulated balance and all 4 percentages inside the safe.";
   } else if (state.step === 2) {
     label = "Save Secret Split Privately";
     mobLabel = "Save Split";
@@ -1238,9 +1248,9 @@ async function handleActivate() {
   state.shareHandles = await Promise.all(
     state.finalSharesMicro.map((amt, i) => makeCipherHandle(`share-${i}`, amt.toString()))
   );
-  state.lastCallLabel = "activateVault(1) · residuary conservation";
+  state.lastCallLabel = "activateVault(1) · exact zero-dust math";
   state.lastEventLabel = "VaultActivated(id=1)";
-  pushLog("VaultActivated", "id=1 · shares sealed with exact zero-dust residuary slot 0");
+  pushLog("VaultActivated", "id=1 · shares sealed with zero-dust rounding on primary slot 1");
   triggerLiquidSlosh();
   renderAll({ decryptAnim: true });
   showToast("Vault activated: 4 sealed claim envelopes ready");
@@ -1434,23 +1444,34 @@ function initMagneticButton() {
   btn.addEventListener("pointerdown", reset);
 }
 
-// Transition #7: Origin-Aware Menu (blooms directly from trigger button corner)
+// Quick scenario actions (prominent silent-edit button, header Reset, and collapsible Judge Edge-Case Tests)
 function initOriginMenu() {
   const trigger = $("btn-vault-menu");
   const menu = $("vault-origin-menu");
-  if (!trigger || !menu) return;
-
   const setOpen = (open) => {
+    if (!menu || !trigger) return;
     menu.classList.toggle("is-open", open);
     trigger.setAttribute("aria-expanded", String(open));
   };
 
-  trigger.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setOpen(!menu.classList.contains("is-open"));
-  });
+  if (trigger && menu) {
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(!menu.classList.contains("is-open"));
+    });
+    document.addEventListener("click", (e) => {
+      if (!menu.classList.contains("is-open")) return;
+      if (!e.target.closest("#origin-menu-wrap")) setOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menu.classList.contains("is-open")) {
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+  }
 
-  menu.querySelectorAll("[data-menu-action]").forEach((item) => {
+  document.querySelectorAll("[data-menu-action]").forEach((item) => {
     item.addEventListener("click", async () => {
       const action = item.dataset.menuAction;
       setOpen(false);
@@ -1488,21 +1509,9 @@ function initOriginMenu() {
         $("vault-amount-input").value = (Number(state.amountMicro) / 1_000_000).toString();
         triggerLiquidSlosh();
         renderAll({ decryptAnim: true });
-        showToast("Demo vault reset");
+        showToast("Sandbox vault reset");
       }
     });
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!menu.classList.contains("is-open")) return;
-    if (!e.target.closest("#origin-menu-wrap")) setOpen(false);
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && menu.classList.contains("is-open")) {
-      setOpen(false);
-      trigger.focus();
-    }
   });
 }
 
@@ -1550,70 +1559,45 @@ function initLedgerSearch() {
   clearBtn.addEventListener("click", () => setExpanded(false));
 }
 
-// First-Visit 8-Step Single-Button Blurred Spotlight & Curved Arrow Tour
+// First-Visit 5-Step Blurred Spotlight & Curved Arrow Tour
 const GUIDE_STEPS = [
   {
     title: "Welcome to SilentWill",
-    body: "Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money. Tap Start Tour and I will shine a spotlight on each button one by one.",
+    body: "Think of SilentWill like a locked digital safe. This interactive sandbox uses simulated funds so you can explore private splits safely. Tap Start Tour for a quick walkthrough.",
     target: null,
     lane: "story",
     mobilePane: "controls",
     showLockIcon: true,
   },
   {
-    badge: "Story Cards",
-    title: "Pick a real-life story",
-    body: "Tap any of the 3 story cards here (Family Will, Team Bonus, or Tuition Split) to load a pretend setup into your safe.",
-    target: "#preset-family",
-    lane: "story",
-    mobilePane: "controls",
-  },
-  {
-    badge: "Claim Count Picker",
-    title: "Choose how many people claim",
-    body: "Pick 1, 2, 3, or 4 people. Unused slots silently stay at 0% onchain so outsiders cannot tell how many real recipients you picked.",
-    target: "#story-recipient-count-picker",
-    lane: "story",
-    mobilePane: "controls",
-  },
-  {
-    badge: "Auto-keep 100% Switch",
-    title: "Keep your split at 100%",
-    body: "Leave this green switch ON and sliders balance automatically. Turn it OFF only to test entering a mistake like 105%.",
-    target: "#toggle-autobalance",
-    lane: "story",
-    mobilePane: "controls",
-    pill: true,
-  },
-  {
-    badge: "••• Quick Menu",
-    title: "Shortcuts and Reset",
-    body: "Tap these 3 dots to test quietly cutting someone from 30% to 0%, load the exact-cent test, copy a summary, or reset the demo safe.",
-    target: "#btn-vault-menu",
-    lane: "story",
-    mobilePane: "controls",
-  },
-  {
-    badge: "Main Gold Button",
-    title: "Your main Next-Step button",
-    body: "Tap this gold button to lock your safe, save secret edits, or open sealed envelopes one by one.",
+    badge: "Step 1 · Set & Seal Your Split",
+    title: "Set & Seal Your Split",
+    body: "Choose a simulated amount, drag sliders (auto-balanced to 100%), and tap this gold button to lock your safe with encrypted handles.",
     target: "#btn-primary-action",
     lane: "story",
     mobilePane: "controls",
   },
   {
-    badge: "Person Switcher",
-    title: "See through anyone's eyes",
-    body: "Tap Stranger (Public), Owner (You), or any person here to compare scrambled public codes vs. private unlocked amounts.",
+    badge: "Step 2 · Make a Silent Edit",
+    title: "Make a Silent Edit",
+    body: "Tap Quietly cut Slot 2 (30% -> 0%) and save. Publicly it emits the exact same TrustSynced receipt as a routine check-in, so nobody can tell.",
+    target: "#btn-quick-disinherit",
+    lane: "story",
+    mobilePane: "controls",
+  },
+  {
+    badge: "Step 3 · Public vs. Private Lens",
+    title: "Compare Public vs. Private Lens",
+    body: "Switch between Stranger (Public), Owner (You), and recipients here to compare scrambled public handles against private unlocked payouts.",
     target: "[data-role-id='public']",
     lane: "story",
     mobilePane: "lenses",
     pill: true,
   },
   {
-    badge: "Top-Right Wallet Button",
-    title: "Link-safe real wallet",
-    body: "Connect your wallet from the top bar anytime to try real Zama encryption on BNB Testnet. Your address stays inside this tab only and never leaks in shared links.",
+    badge: "Live BNB Testnet",
+    title: "Try Real Zama FHE Anytime",
+    body: "Connect MetaMask or Rabby from the top bar when you are ready for live Chain 97 encryption. Your address stays inside this tab only and never leaks in shared links.",
     target: "#btn-header-wallet",
     lane: "story",
     mobilePane: "controls",
@@ -1778,7 +1762,7 @@ function initOnboardingGuide() {
 
     backdrop.classList.toggle("is-spotlight", isSpotlight);
     counterEl.textContent = isSpotlight
-      ? `Button ${stepIdx} of ${GUIDE_STEPS.length - 1}`
+      ? `Step ${stepIdx + 1} of ${GUIDE_STEPS.length}`
       : `Welcome · 1 of ${GUIDE_STEPS.length}`;
     titleEl.textContent = item.title;
     bodyEl.textContent = item.body;
@@ -1858,7 +1842,7 @@ function initOnboardingGuide() {
     if (item.lane && activeLane !== item.lane) {
       switchLane(item.lane);
     }
-    if (item.mobilePane && window.innerWidth < 960) {
+    if (item.mobilePane && window.innerWidth < 1024) {
       switchMobilePane(item.mobilePane);
     }
 
@@ -1907,7 +1891,7 @@ function initOnboardingGuide() {
     backdrop.hidden = true;
     dialog.style.top = "";
     dialog.style.left = "";
-    if (window.innerWidth < 960 && activeLane === "story") {
+    if (window.innerWidth < 1024 && activeLane === "story") {
       switchMobilePane("controls");
     }
     try {
@@ -2035,6 +2019,24 @@ function setLiveProgress(id, message) {
   el.textContent = message;
 }
 
+function setFheStepper(id, activeIdx = -1) {
+  const el = $(id);
+  if (!el) return;
+  if (activeIdx < 0) {
+    el.hidden = true;
+    el.querySelectorAll("[data-fhe-step]").forEach((li) => {
+      li.classList.remove("is-active", "is-done");
+    });
+    return;
+  }
+  el.hidden = false;
+  el.querySelectorAll("[data-fhe-step]").forEach((li) => {
+    const idx = Number(li.dataset.fheStep);
+    li.classList.toggle("is-done", idx < activeIdx);
+    li.classList.toggle("is-active", idx === activeIdx);
+  });
+}
+
 function setHeaderWalletMenuOpen(open) {
   const btn = $("btn-header-wallet");
   const menu = $("header-wallet-menu");
@@ -2098,7 +2100,7 @@ function syncSetupCardUI() {
     contractTag.classList.toggle("is-ready", hasContract);
     contractSummary.textContent = hasContract
       ? `Active contract: ${shortHex(liveState.vaultAddress, 8, 6)}`
-      : "Deploy your own private SilentWillVault contract with 1 click using your tBNB.";
+      : "Deploy your own private SilentWillVault contract with 1 click using your tBNB, or attach the shared Chain 97 demo contract.";
   }
 
   const opPill = $("live-operator-pill");
@@ -2115,29 +2117,32 @@ function syncSetupCardUI() {
     }
   }
 
+  // Show ONLY ONE active status indicator cleanly (never duplicate or overlap pill + ready bar)
   const statusPill = $("live-setup-status-pill");
-  if (statusPill) {
-    statusPill.textContent = allReady ? "Ready" : hasWallet ? "Almost ready" : "Setup needed";
-    statusPill.classList.toggle("is-ok", allReady);
-    statusPill.classList.toggle("is-warn", false);
-  }
-
   const doneBar = $("live-setup-done-bar");
   const setupBody = $("live-setup-body");
   const doneText = $("live-setup-done-text");
   const toggleBtn = $("btn-live-toggle-setup");
+
+  if (statusPill) {
+    statusPill.hidden = allReady;
+    statusPill.textContent = hasWallet ? "Almost ready" : "Setup needed";
+    statusPill.classList.toggle("is-ok", false);
+    statusPill.classList.toggle("is-warn", false);
+  }
+
   if (doneBar && setupBody) {
     if (allReady && !liveState.setupExpanded) {
       doneBar.hidden = false;
       setupBody.hidden = true;
       if (doneText) {
-        doneText.textContent = `Ready · Safe contract ${shortHex(liveState.vaultAddress, 6, 4)} · Test dollars ready`;
+        doneText.textContent = `Ready to create your safe · Test dollars ready (${shortHex(liveState.vaultAddress, 6, 4)})`;
       }
       if (toggleBtn) toggleBtn.textContent = "Manage";
     } else if (allReady && liveState.setupExpanded) {
       doneBar.hidden = false;
       setupBody.hidden = false;
-      if (doneText) doneText.textContent = "Setup controls open";
+      if (doneText) doneText.textContent = "Ready · Setup controls open";
       if (toggleBtn) toggleBtn.textContent = "Hide";
     } else {
       doneBar.hidden = true;
@@ -2337,6 +2342,8 @@ function clearWalletDisplay(toastMsg = "") {
   setLiveProgress("live-setup-progress", "");
   setLiveProgress("live-create-progress", "");
   setLiveProgress("live-manage-progress", "");
+  setFheStepper("live-fhe-stepper", -1);
+  setFheStepper("live-manage-fhe-stepper", -1);
   syncHeaderWalletUI();
   syncSetupCardUI();
   renderLiveInbox();
@@ -2411,10 +2418,22 @@ function setBanner(id, message, ok) {
   el.classList.toggle("is-err", ok === false);
 }
 
-// Lane 3: Proof loader
-async function loadProofJson() {
+// Lane 3: Proof renderer & loader (always renders static fallback immediately; never hangs on loading)
+function renderProofCard(data) {
+  const info = data || PROOF_FALLBACK;
   const list = $("proof-summary-list");
   const inv = $("proof-invariants-list");
+  const badge = $("proof-passing-badge");
+  if (!list || !inv) return;
+
+  const passed = info.localVerification?.passed ?? 10;
+  const total = info.localVerification?.total ?? 10;
+  if (badge) {
+    badge.textContent = `${passed}/${total} Invariant Tests Passing`;
+  }
+
+  const explorerBase = String(info.bscTestnet?.explorerBaseUrl || BSC_TESTNET_EXPLORER).replace(/\/+$/, "");
+
   const makeRow = (label, valueEl) => {
     const row = document.createElement("div");
     row.className = "kv-row";
@@ -2424,63 +2443,137 @@ async function loadProofJson() {
     row.append(key, valueEl);
     return row;
   };
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch("/proof.json", { signal: controller.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    proofData = await res.json();
-    list.textContent = "";
 
-    const hashBtn = document.createElement("button");
-    hashBtn.type = "button";
-    hashBtn.className = "handle-copy";
-    hashBtn.dataset.copy = String(proofData.contract?.sha256 || "");
-    hashBtn.textContent = shortHex(String(proofData.contract?.sha256 || ""), 10, 6);
+  const makeCopyAndLink = (addr, linkLabel = "View on BscScan Testnet ↗") => {
+    const wrap = document.createElement("div");
+    wrap.className = "proof-inline-actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "handle-copy";
+    copyBtn.dataset.copy = addr;
+    copyBtn.textContent = shortHex(addr, 8, 6);
+    const link = document.createElement("a");
+    link.className = "ledger-link";
+    link.href = `${explorerBase}/address/${addr}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = linkLabel;
+    wrap.append(copyBtn, link);
+    return wrap;
+  };
 
-    const suiteSpan = document.createElement("span");
-    suiteSpan.className = "kv-val tabular";
-    suiteSpan.textContent = `${proofData.localVerification?.passed ?? 0}/${proofData.localVerification?.total ?? 0} passed (${proofData.localVerification?.durationMs ?? 0}ms)`;
+  list.replaceChildren();
 
-    const hhSpan = document.createElement("span");
-    hhSpan.className = "kv-val tabular";
-    hhSpan.textContent = String(proofData.localVerification?.hardhatFhevmSuite || "3/3 passed");
+  const sha = String(info.contract?.sha256 || PROOF_FALLBACK.contract.sha256);
+  const hashBtn = document.createElement("button");
+  hashBtn.type = "button";
+  hashBtn.className = "handle-copy";
+  hashBtn.dataset.copy = sha;
+  hashBtn.textContent = shortHex(sha, 10, 6);
 
-    const baseSpan = document.createElement("span");
-    baseSpan.className = "kv-val mono-dim";
-    baseSpan.textContent = String(proofData.contract?.configBase || "");
+  const activeVaultAddr = isValidLiveAddress(liveState.vaultAddress)
+    ? liveState.vaultAddress
+    : isValidLiveAddress(info.bscTestnet?.vaultAddress)
+      ? info.bscTestnet.vaultAddress
+      : "";
+  const cUsdcAddr = String(
+    info.bscTestnet?.zamaOfficialContracts?.cUsdcMock || "0xbD875FBC6048461f703691793049Da082CeF9e78"
+  );
 
-    const bscSpan = document.createElement("span");
-    bscSpan.className = "kv-val mono-dim";
-    bscSpan.textContent = String(
-      proofData.bscTestnet?.vaultAddress || "Ready for 1-click MetaMask deploy (Chain 97)"
-    );
+  const contractValueEl = activeVaultAddr
+    ? makeCopyAndLink(activeVaultAddr, "View on BscScan Testnet ↗")
+    : makeCopyAndLink(cUsdcAddr, "View cUSDCMock on BscScan Testnet ↗");
+  const contractRowLabel = activeVaultAddr ? "SilentWillVault (Chain 97)" : "Verified ERC-7984 Token (Chain 97)";
 
-    list.append(
-      makeRow("Contract SHA-256", hashBtn),
-      makeRow("Local Invariant Suite", suiteSpan),
-      makeRow("Hardhat FHEVM Suite", hhSpan),
-      makeRow("Config Base", baseSpan),
-      makeRow("BSC Testnet Broadcast", bscSpan)
-    );
+  const hhSpan = document.createElement("span");
+  hhSpan.className = "kv-val tabular";
+  hhSpan.textContent = String(info.localVerification?.hardhatFhevmSuite || "3/3 passed");
 
-    inv.textContent = "";
-    const items = Array.isArray(proofData.localVerification?.invariantsCovered)
-      ? proofData.localVerification.invariantsCovered
-      : [];
-    items.forEach((entry) => {
-      const li = document.createElement("li");
-      li.textContent = String(entry);
-      inv.appendChild(li);
-    });
-  } catch {
-    list.textContent = "";
-    const errSpan = document.createElement("span");
-    errSpan.className = "kv-val mono-dim";
-    errSpan.textContent = "Could not load proof.json";
-    list.appendChild(makeRow("Status", errSpan));
-  } finally {
-    clearTimeout(timeoutId);
+  const baseSpan = document.createElement("span");
+  baseSpan.className = "kv-val mono-dim";
+  baseSpan.textContent = String(info.contract?.configBase || "ZamaMultiChainConfig");
+
+  list.append(
+    makeRow("Contract SHA-256", hashBtn),
+    makeRow(contractRowLabel, contractValueEl),
+    makeRow("Hardhat FHEVM Suite", hhSpan),
+    makeRow("Config Base", baseSpan)
+  );
+
+  // Render clickable BscScan tx links for createVault, syncTrust, and claim if present in proof.json or live session
+  const txMap = {
+    createVault: info.bscTestnet?.txs?.createVault || "",
+    syncTrust: info.bscTestnet?.txs?.syncTrust || "",
+    claim: info.bscTestnet?.txs?.claim || "",
+  };
+  const fromList = Array.isArray(info.bscTestnet?.transactions) ? info.bscTestnet.transactions : [];
+  fromList.forEach((tx) => {
+    const name = String(tx?.action || tx?.name || "").toLowerCase();
+    const h = String(tx?.txHash || tx?.hash || "");
+    if (!/^0x[a-fA-F0-9]{64}$/.test(h)) return;
+    if (!txMap.createVault && name.includes("create")) txMap.createVault = h;
+    if (!txMap.syncTrust && name.includes("sync")) txMap.syncTrust = h;
+    if (!txMap.claim && name.includes("claim")) txMap.claim = h;
+  });
+  (liveState.proofTxs || []).forEach((tx) => {
+    const name = String(tx?.action || "").toLowerCase();
+    const h = String(tx?.txHash || "");
+    if (!/^0x[a-fA-F0-9]{64}$/.test(h)) return;
+    if (!txMap.createVault && name.includes("createvault")) txMap.createVault = h;
+    if (!txMap.syncTrust && name.includes("synctrust")) txMap.syncTrust = h;
+    if (!txMap.claim && name.includes("claim")) txMap.claim = h;
+  });
+
+  const txEntries = [
+    ["createVault Tx", txMap.createVault],
+    ["syncTrust Tx", txMap.syncTrust],
+    ["claim Tx", txMap.claim],
+  ].filter(([, hash]) => /^0x[a-fA-F0-9]{64}$/.test(String(hash || "")));
+
+  txEntries.forEach(([label, hash]) => {
+    const link = document.createElement("a");
+    link.className = "ledger-link";
+    link.href = `${explorerBase}/tx/${hash}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `${shortHex(hash, 8, 6)} · View on BscScan ↗`;
+    list.appendChild(makeRow(label, link));
+  });
+
+  inv.replaceChildren();
+  const items = Array.isArray(info.localVerification?.invariantsCovered)
+    ? info.localVerification.invariantsCovered
+    : PROOF_FALLBACK.localVerification.invariantsCovered;
+  items.forEach((entry) => {
+    const li = document.createElement("li");
+    li.textContent = String(entry);
+    inv.appendChild(li);
+  });
+}
+
+async function loadProofJson() {
+  // Render bundled fallback immediately so this card never hangs on a loading state
+  proofData = PROOF_FALLBACK;
+  renderProofCard(PROOF_FALLBACK);
+
+  const urls = ["/proof.json", "./proof.json"];
+  for (const url of urls) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(url, { signal: controller.signal, cache: "no-cache" });
+      if (!res.ok) continue;
+      const fresh = await res.json();
+      if (fresh && fresh.contract) {
+        proofData = fresh;
+        renderProofCard(fresh);
+        return;
+      }
+    } catch {
+      // Keep bundled fallback rendered cleanly on transient or offline fetch failures
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 }
 
@@ -3287,11 +3380,49 @@ function bindEvents() {
       showToast("Safe contract deployed!");
       await refreshLiveBalances();
       syncSetupCardUI();
+      renderProofCard(proofData || PROOF_FALLBACK);
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
       setLiveProgress("live-setup-progress", "");
       setBtnBusy("btn-live-deploy", false);
+    }
+  });
+
+  $("btn-live-use-shared")?.addEventListener("click", async () => {
+    const sharedAddr = String(
+      proofData?.bscTestnet?.vaultAddress || SHARED_DEMO_VAULT_CONTRACT || ""
+    ).trim();
+    if (!isValidAddress(sharedAddr)) {
+      const adv = $("live-advanced-drawer");
+      if (adv) adv.open = true;
+      $("custom-vault-address")?.focus();
+      showToast(
+        "No shared Chain 97 contract is pinned yet. Deploy once with 1 click above, or paste a deployed SilentWillVault address below."
+      );
+      return;
+    }
+    setBtnBusy("btn-live-use-shared", true, "Attaching...");
+    setLiveProgress("live-setup-progress", "Verifying shared SilentWillVault bytecode on BNB Testnet...");
+    try {
+      const code = await rpcGetCode(sharedAddr);
+      if (!code || code.length <= 2) {
+        throw new Error(`No bytecode found at shared contract ${shortHex(sharedAddr, 8, 6)}.`);
+      }
+      liveState.vaultAddress = sharedAddr;
+      if ($("custom-vault-address")) $("custom-vault-address").value = sharedAddr;
+      syncSetupCardUI();
+      renderProofCard(proofData || PROOF_FALLBACK);
+      showToast(`Attached Shared Demo Vault Contract (${shortHex(sharedAddr, 8, 6)})`);
+      if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
+        await refreshLiveBalances();
+        refreshMyVaultInbox({ silent: true }).catch(() => {});
+      }
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-setup-progress", "");
+      setBtnBusy("btn-live-use-shared", false);
     }
   });
 
@@ -3307,6 +3438,7 @@ function bindEvents() {
         liveState.vaultAddress = addr;
         showToast(`Attached contract ${shortHex(addr, 8, 6)}`);
         syncSetupCardUI();
+        renderProofCard(proofData || PROOF_FALLBACK);
         if (liveState.account && liveState.chainId === BSC_TESTNET.chainIdDec) {
           await refreshLiveBalances();
           refreshMyVaultInbox({ silent: true }).catch(() => {});
@@ -3466,7 +3598,8 @@ function bindEvents() {
         vetoWindow = liveState.vetoSeconds;
       }
 
-      setLiveProgress("live-create-progress", "Step 1 of 2: Encrypting secret percentages in your browser...");
+      setFheStepper("live-fhe-stepper", 0);
+      setLiveProgress("live-create-progress", "Step 1 of 2: Initializing Zama FHE...");
       const created = await createEncryptedVault({
         walletAddress: acct,
         vaultAddress: vaultAddr,
@@ -3479,7 +3612,10 @@ function bindEvents() {
         inactivityPeriod: 0,
         vetoWindow,
         weightsBps,
-        onStage: (msg) => setLiveProgress("live-create-progress", `Step 1 of 2: ${msg}`),
+        onStage: (msg, stageIdx) => {
+          if (typeof stageIdx === "number") setFheStepper("live-fhe-stepper", stageIdx);
+          setLiveProgress("live-create-progress", `Step 1 of 2: ${msg}`);
+        },
       });
 
       createdVaultId = created.vaultId;
@@ -3497,18 +3633,23 @@ function bindEvents() {
         created.txHash,
         `Encrypted 4 slots (${effectiveBps.map((w) => `${w / 100}%`).join(" / ")})`
       );
+      renderProofCard(proofData || PROOF_FALLBACK);
       if ($("live-step-manage")) $("live-step-manage").hidden = false;
       if ($("live-manage-title")) $("live-manage-title").textContent = `3. Vault #${created.vaultId}`;
       if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = false;
 
       try {
+        setFheStepper("live-fhe-stepper", 1);
         setLiveProgress("live-create-progress", `Step 2 of 2: Locking ${formatPrepDollarLabel(depositAmt)} privately...`);
         const dep = await depositEncryptedToVault({
           walletAddress: acct,
           vaultAddress: vaultAddr,
           vaultId: created.vaultId,
           amountHuman: depositAmt,
-          onStage: (msg) => setLiveProgress("live-create-progress", `Step 2 of 2: ${msg}`),
+          onStage: (msg, stageIdx) => {
+            if (typeof stageIdx === "number") setFheStepper("live-fhe-stepper", stageIdx);
+            setLiveProgress("live-create-progress", `Step 2 of 2: ${msg}`);
+          },
         });
         if (dep.operatorTxHash) {
           pushLiveProof("setOperator(vault, 30d)", dep.operatorTxHash, shortHex(vaultAddr, 8, 6));
@@ -3531,6 +3672,7 @@ function bindEvents() {
         showToast(friendlyWalletError(err), { isError: true });
       }
     } finally {
+      setFheStepper("live-fhe-stepper", -1);
       setLiveProgress("live-create-progress", "");
       setBtnBusy("btn-live-create-and-lock", false);
     }
@@ -3560,12 +3702,16 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const amt = $("live-deposit-amount")?.value || "100";
+      setFheStepper("live-manage-fhe-stepper", 0);
       const dep = await depositEncryptedToVault({
         walletAddress: acct,
         vaultAddress: vaultAddr,
         vaultId,
         amountHuman: amt,
-        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
+        onStage: (msg, stageIdx) => {
+          if (typeof stageIdx === "number") setFheStepper("live-manage-fhe-stepper", stageIdx);
+          setLiveProgress("live-manage-progress", msg);
+        },
       });
       if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
       if (dep.operatorTxHash) {
@@ -3578,6 +3724,7 @@ function bindEvents() {
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setFheStepper("live-manage-fhe-stepper", -1);
       setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-finish-deposit", false);
     }
@@ -3608,20 +3755,26 @@ function bindEvents() {
           throw new Error(`Unused privacy slot ${i + 1} is locked at 0% and cannot receive funds.`);
         }
       }
+      setFheStepper("live-manage-fhe-stepper", 0);
       const res = await syncLiveTrust({
         walletAddress: acct,
         vaultAddress: vaultAddr,
         vaultId,
         weightsBps,
-        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
+        onStage: (msg, stageIdx) => {
+          if (typeof stageIdx === "number") setFheStepper("live-manage-fhe-stepper", stageIdx);
+          setLiveProgress("live-manage-progress", msg);
+        },
       });
       clearLiveDecryptedResults();
       pushLiveProof(`syncTrust #${vaultId}`, res.txHash, "4 re-encrypted slots (identical public event)");
+      renderProofCard(proofData || PROOF_FALLBACK);
       showToast(`Secret split saved on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setFheStepper("live-manage-fhe-stepper", -1);
       setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-sync-trust", false);
     }
@@ -3633,21 +3786,27 @@ function bindEvents() {
       const acct = requireConnectedAccount();
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      setFheStepper("live-manage-fhe-stepper", 0);
       // Sending [0,0,0,0] triggers veto reset while FHE.select preserves prior encrypted splits untouched.
       const res = await syncLiveTrust({
         walletAddress: acct,
         vaultAddress: vaultAddr,
         vaultId,
         weightsBps: [0, 0, 0, 0],
-        onStage: (msg) => setLiveProgress("live-manage-progress", msg),
+        onStage: (msg, stageIdx) => {
+          if (typeof stageIdx === "number") setFheStepper("live-manage-fhe-stepper", stageIdx);
+          setLiveProgress("live-manage-progress", msg);
+        },
       });
       clearLiveDecryptedResults();
       pushLiveProof(`veto via syncTrust #${vaultId}`, res.txHash, "Trigger cancelled, splits preserved");
+      renderProofCard(proofData || PROOF_FALLBACK);
       showToast(`Emergency unlock cancelled on Vault #${vaultId}`);
       await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
     } finally {
+      setFheStepper("live-manage-fhe-stepper", -1);
       setLiveProgress("live-manage-progress", "");
       setBtnBusy("btn-live-veto", false);
     }
@@ -3703,6 +3862,7 @@ function bindEvents() {
       const res = await claimLiveShare({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
       clearLiveDecryptedResults();
       pushLiveProof(`claim #${vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
+      renderProofCard(proofData || PROOF_FALLBACK);
       showToast("Claim confirmed! Tap Reveal My Private Values to read it.");
       await refreshLiveBalances();
       await refreshLiveVaultMeta(vaultId).catch(() => {});

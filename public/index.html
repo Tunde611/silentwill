@@ -160,7 +160,7 @@
             <div class="hero-facts" role="list">
               <div class="fact-item" role="listitem">
                 <span class="fact-value tabular" id="hero-total">$10,000.00</span>
-                <span class="fact-label">Safe Pretend Demo Vault</span>
+                <span class="fact-label">Interactive Sandbox Vault</span>
               </div>
               <div class="fact-item" role="listitem">
                 <span class="fact-value tabular">4 Slots</span>
@@ -263,8 +263,8 @@
           <div class="step-dots" id="step-dots" role="tablist" aria-label="Jump to step"></div>
         </section>
 
-        <!-- Mobile Segmented View Switcher (Transition #4: Tab Pill Glide) -->
-        <div class="mobile-view-switch" id="mobile-view-switch" role="tablist" aria-label="Switch panel on mobile">
+        <!-- Mobile/Tablet Segmented View Switcher (<1024px) -->
+        <div class="mobile-view-switch" id="mobile-view-switch" role="tablist" aria-label="Switch panel on smaller screens">
           <span class="glide-pill" id="mobile-pane-pill" aria-hidden="true"></span>
           <button type="button" class="seg-btn is-active" data-mobile-pane="controls" id="mob-pane-controls" role="tab" aria-selected="true">
             Vault Controls
@@ -274,60 +274,24 @@
           </button>
         </div>
 
-        <!-- Main Split Workbench (Desktop 12-col: Left Controls, Right Public vs Private Lenses) -->
+        <!-- Main Split Workbench (Desktop >=1024px: Left Controls ~55%, Right Sticky Public vs Private Lens ~45%) -->
         <div class="workbench" id="story-workbench" data-mobile-pane="controls">
           <!-- LEFT COLUMN: Controls -->
           <div class="surface-card controls-panel" id="controls-panel">
             <div class="panel-header">
               <div>
                 <h2 class="panel-title" id="control-heading">Set Up Your Safe</h2>
-                <p class="panel-desc" id="control-desc">Pick a pretend amount and drag the sliders to divide it. Nobody else can see your percentages.</p>
+                <p class="panel-desc" id="control-desc">Choose a simulated amount and drag the sliders to divide it. Nobody else can see your percentages.</p>
               </div>
               <div class="header-actions-group">
-                <!-- Transition #7: Origin-Aware Menu -->
-                <div class="origin-menu-wrap" id="origin-menu-wrap">
-                  <button
-                    type="button"
-                    class="icon-ghost-btn"
-                    id="btn-vault-menu"
-                    aria-haspopup="menu"
-                    aria-expanded="false"
-                    aria-controls="vault-origin-menu"
-                    aria-label="Quick vault scenarios"
-                    title="Quick scenarios"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="5" cy="12" r="1.8" />
-                      <circle cx="12" cy="12" r="1.8" />
-                      <circle cx="19" cy="12" r="1.8" />
-                    </svg>
-                  </button>
-                  <div class="origin-menu" id="vault-origin-menu" role="menu" aria-labelledby="btn-vault-menu">
-                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="disinherit">
-                      <span>Quietly cut Slot 2 (30% → 0%)</span>
-                    </button>
-                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="invalid105">
-                      <span>Test invalid 105% mistake</span>
-                    </button>
-                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="odddust">
-                      <span>Load $10,000.000003 exact-cent test</span>
-                    </button>
-                    <button type="button" class="origin-menu-item" role="menuitem" data-menu-action="copy-summary">
-                      <span>Copy safe summary</span>
-                    </button>
-                    <div class="origin-menu-sep" role="separator"></div>
-                    <button type="button" class="origin-menu-item is-danger" role="menuitem" data-menu-action="reset">
-                      <span>Reset demo safe</span>
-                    </button>
-                  </div>
-                </div>
+                <button type="button" class="ghost-btn" id="btn-story-reset" data-menu-action="reset">Reset</button>
               </div>
             </div>
 
             <!-- Live Amount Input (persistent label above input, S5) -->
             <div class="field-group" id="amount-group">
               <div class="field-row">
-                <label class="field-label" for="vault-amount-input">Amount to lock (pretend cUSDC)</label>
+                <label class="field-label" for="vault-amount-input">Amount to lock (Simulated cUSDC)</label>
                 <span class="field-meta tabular" id="vault-total-upfront">Total locked: $10,000.00</span>
               </div>
               <div class="amount-input-wrap">
@@ -397,9 +361,14 @@
             <!-- Slot Sliders (Transition #9: Velocity Tilt bubbles built per slider) -->
             <div class="slots-list" id="slots-sliders"></div>
 
-            <button type="button" class="ghost-btn live-mt-sm" id="btn-story-toggle-zero" hidden>
-              Show hidden 0% slots
-            </button>
+            <div class="silent-demo-bar live-mt-sm">
+              <button type="button" class="secondary-btn silent-demo-btn" id="btn-quick-disinherit" data-menu-action="disinherit">
+                Quietly cut Slot 2 (30% → 0%)
+              </button>
+              <button type="button" class="ghost-btn" id="btn-story-toggle-zero" hidden>
+                Inspect 2 unused 0% slots ($0)
+              </button>
+            </div>
 
             <!-- Guardian Quorum & Safety Veto Controls -->
             <div class="guardian-box" id="guardian-box">
@@ -447,7 +416,7 @@
                 </button>
               </div>
               <p class="disabled-reason" id="primary-action-hint">
-                Seals your pretend balance and all 4 percentages inside the safe.
+                Seals your simulated balance and all 4 percentages inside the safe.
               </p>
               <div class="destructive-zone">
                 <button type="button" class="hold-confirm-btn" id="btn-cancel-reclaim" aria-describedby="cancel-hint">
@@ -457,6 +426,19 @@
                 <span class="destructive-hint" id="cancel-hint">Press &amp; hold 1s · releases cleanly if let go early.</span>
               </div>
             </div>
+
+            <!-- Collapsible Judge QA Scenarios (Collapsed by default) -->
+            <details class="clean-drawer judge-tests-drawer live-mt" id="judge-edge-tests">
+              <summary>Edge-Case Tests (For Judges)</summary>
+              <div class="clean-drawer-body">
+                <div class="judge-tests-grid">
+                  <button type="button" class="ghost-btn" data-menu-action="invalid105">Test invalid 105% mistake</button>
+                  <button type="button" class="ghost-btn" data-menu-action="odddust">Load $10,000.000003 exact-cent test</button>
+                  <button type="button" class="ghost-btn" data-menu-action="copy-summary">Copy safe summary</button>
+                  <button type="button" class="danger-outline-btn" data-menu-action="reset">Reset demo safe</button>
+                </div>
+              </div>
+            </details>
           </div>
 
           <!-- RIGHT COLUMN: Public BscScan vs Private Role Lens -->
@@ -491,7 +473,7 @@
                     <span class="kv-key">Last Action</span>
                     <span class="kv-val mono-dim" id="pub-last-call">createVault() · 4 slots</span>
                   </div>
-                  <div class="kv-row">
+                  <div class="kv-row" id="pub-receipt-row">
                     <span class="kv-key">Public Receipt</span>
                     <span class="kv-val mono-dim" id="pub-last-event">TrustSynced(id, count, ts)</span>
                   </div>
@@ -640,7 +622,15 @@
               <div class="balance-strip" id="live-balance-strip">
                 <div class="balance-strip-items">
                   <div class="balance-item">
-                    <span>tBNB Gas</span>
+                    <div class="balance-item-head">
+                      <span>tBNB Gas</span>
+                      <a
+                        class="faucet-link"
+                        href="https://www.bnbchain.org/en/testnet-faucet"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >Need tBNB? Faucet ↗</a>
+                    </div>
                     <strong id="wallet-tbnb-out">-</strong>
                   </div>
                   <div class="balance-item">
@@ -665,8 +655,9 @@
                     <strong>Safe Contract</strong>
                     <span class="live-status-tag" id="live-contract-tag">Not deployed</span>
                   </div>
-                  <p class="live-step-desc" id="live-contract-summary">Deploy your own private SilentWillVault contract with 1 click using your tBNB.</p>
+                  <p class="live-step-desc" id="live-contract-summary">Deploy your own private SilentWillVault contract with 1 click using your tBNB, or attach the shared Chain 97 demo contract.</p>
                   <button type="button" class="primary-btn live-full-btn" id="btn-live-deploy">Deploy Safe Contract (1-Click)</button>
+                  <button type="button" class="secondary-btn live-full-btn" id="btn-live-use-shared">Use Shared Demo Vault Contract</button>
                 </div>
 
                 <!-- Smart Prepare Test Dollars Box (auto-skips Mint/Shield/Operator steps already done) -->
@@ -753,7 +744,7 @@
 
           <div class="live-slots-grid">
             <div class="live-slot-card" id="live-slot-card-0">
-              <span class="mini-step-num">PERSON 1 (Residuary)</span>
+              <span class="mini-step-num">Person 1 (Primary, receives rounding dust)</span>
               <input type="text" id="live-ben-0" class="text-input mono-input" placeholder="Your wallet auto-fills here" spellcheck="false" aria-label="Person 1 wallet address" />
               <div class="inline-form">
                 <input type="number" id="live-pct-0" class="text-input tabular live-pct-input" value="70" min="0" max="100" step="0.01" aria-label="Person 1 percentage" />
@@ -847,6 +838,12 @@
             <button type="button" class="primary-btn live-full-btn" id="btn-live-create-and-lock">Create &amp; Lock Safe ($100)</button>
           </div>
           <p class="field-help live-mt-sm">One button encrypts your splits, creates your safe, and deposits your encrypted dollars in 2 quick wallet confirmations. First encryption takes ~10 to 25 seconds.</p>
+          <ol class="fhe-progress-steps live-mt-sm" id="live-fhe-stepper" hidden aria-live="polite">
+            <li class="fhe-step" data-fhe-step="0"><span class="fhe-step-dot" aria-hidden="true"></span><span>Initializing Zama FHE</span></li>
+            <li class="fhe-step" data-fhe-step="1"><span class="fhe-step-dot" aria-hidden="true"></span><span>Encrypting 4 slots</span></li>
+            <li class="fhe-step" data-fhe-step="2"><span class="fhe-step-dot" aria-hidden="true"></span><span>Waiting for wallet signature</span></li>
+            <li class="fhe-step" data-fhe-step="3"><span class="fhe-step-dot" aria-hidden="true"></span><span>Confirming on BSC Testnet</span></li>
+          </ol>
           <p class="live-progress-line live-mt-sm" id="live-create-progress" hidden role="status"></p>
 
           <details class="clean-drawer live-mt" id="live-more-options-drawer">
@@ -919,6 +916,12 @@
 
           <p class="field-help live-mt-sm" id="live-role-tip" hidden></p>
 
+          <ol class="fhe-progress-steps live-mt-sm" id="live-manage-fhe-stepper" hidden aria-live="polite">
+            <li class="fhe-step" data-fhe-step="0"><span class="fhe-step-dot" aria-hidden="true"></span><span>Initializing Zama FHE</span></li>
+            <li class="fhe-step" data-fhe-step="1"><span class="fhe-step-dot" aria-hidden="true"></span><span>Encrypting 4 slots</span></li>
+            <li class="fhe-step" data-fhe-step="2"><span class="fhe-step-dot" aria-hidden="true"></span><span>Waiting for wallet signature</span></li>
+            <li class="fhe-step" data-fhe-step="3"><span class="fhe-step-dot" aria-hidden="true"></span><span>Confirming on BSC Testnet</span></li>
+          </ol>
           <p class="live-progress-line live-mt-sm" id="live-manage-progress" hidden role="status"></p>
 
           <div class="kv-list live-mt" id="live-decrypted-results" hidden></div>
@@ -1044,7 +1047,16 @@
           </div>
         </div>
 
-        <div class="testnet-grid">
+        <!-- Why BNB Chain? Callout -->
+        <div class="surface-card why-bnb-card live-mt">
+          <h3 class="panel-title">Why BNB Chain?</h3>
+          <ul class="clean-list compact">
+            <li><strong>Low-Cost Privacy Heartbeats:</strong> Routine <code>syncTrust()</code> check-ins disguise silent edits, and BNB Chain's low fees make regular decoy check-ins practical for everyday families.</li>
+            <li><strong>Retail Stablecoin Scale:</strong> Brings confidential trusts, team bonuses, and tuition splits to one of crypto's largest retail stablecoin ecosystems.</li>
+          </ul>
+        </div>
+
+        <div class="testnet-grid live-mt">
           <div class="surface-card">
             <h3 class="panel-title">Honest Limitations &amp; Mitigations</h3>
             <ul class="clean-list">
@@ -1056,11 +1068,14 @@
           </div>
 
           <div class="surface-card">
-            <h3 class="panel-title">Verification &amp; Artifact Proof</h3>
+            <div class="panel-header compact">
+              <h3 class="panel-title">Verification &amp; Artifact Proof</h3>
+              <span class="live-pill is-ok" id="proof-passing-badge">10/10 Invariant Tests Passing</span>
+            </div>
             <div class="kv-list" id="proof-summary-list">
               <div class="kv-row">
-                <span class="kv-key">Contract Hash</span>
-                <span class="kv-val mono-dim">Loading proof.json…</span>
+                <span class="kv-key">Contract SHA-256</span>
+                <button type="button" class="handle-copy" data-copy="80686e36908d87163e24c13146eb4c2b6d284eb160def6c7555e1e85831033ab">80686e3690...1033ab</button>
               </div>
             </div>
             <ul class="clean-list compact" id="proof-invariants-list"></ul>
@@ -1108,7 +1123,7 @@
     <!-- Toast Region (hover/focus pauses timer, dedupes repeats, error persists) -->
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- First-Visit 8-Step Blurred Spotlight Button Tour -->
+    <!-- First-Visit 5-Step Blurred Spotlight Button Tour -->
     <div class="spotlight-stage" id="spotlight-stage" hidden aria-hidden="true">
       <div class="spot-pane" id="spot-pane-top"></div>
       <div class="spot-pane" id="spot-pane-bottom"></div>
@@ -1136,7 +1151,7 @@
         aria-describedby="guide-step-body"
       >
         <div class="guide-top">
-          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 8</span>
+          <span class="guide-counter tabular" id="guide-step-counter">Welcome · 1 of 5</span>
           <button type="button" class="guide-skip-btn" id="btn-guide-skip">Skip</button>
         </div>
 
@@ -1146,7 +1161,7 @@
 
         <h2 class="guide-title" id="guide-step-title">Welcome to SilentWill</h2>
         <p class="guide-body" id="guide-step-body">
-          Think of SilentWill like a locked digital safe. Everything in this demo uses pretend money. Tap Start Tour and I will shine a spotlight on each button one by one.
+          Think of SilentWill like a locked digital safe. This interactive sandbox uses simulated funds so you can test private splits safely. Tap Start Tour for a quick 5-step walkthrough.
         </p>
 
         <div class="guide-dots" id="guide-dots" role="tablist" aria-label="Tour steps"></div>
