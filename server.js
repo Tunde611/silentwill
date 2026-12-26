@@ -15,7 +15,7 @@ const CSP_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "connect-src 'self' https://data-seed-prebsc-1-s1.bnbchain.org:8545 https://bsc-testnet.bnbchain.org https://relayer.testnet.zama.org https://ethereum-sepolia-rpc.publicnode.com https://raw.githubusercontent.com",
+  "connect-src 'self' blob: https://data-seed-prebsc-1-s1.bnbchain.org:8545 https://bsc-testnet.bnbchain.org https://*.bnbchain.org https://relayer.testnet.zama.org https://*.zama.org https://*.zama.ai https://*.zama.cloud https://*.s3.eu-west-1.amazonaws.com https://*.s3.amazonaws.com https://*.cloudfront.net https://ethereum-sepolia-rpc.publicnode.com https://raw.githubusercontent.com",
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",

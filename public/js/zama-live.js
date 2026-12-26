@@ -124,8 +124,20 @@ export function friendlyWalletError(err) {
   if (/chain.*97|switch.*network|mismatch/i.test(msg)) {
     return "Please switch your wallet to BNB Smart Chain Testnet (Chain ID 97) first.";
   }
-  if (/UnauthorizedOperator/i.test(msg)) {
-    return "Authorize your vault first by clicking '3. Authorize Vault Operator (setOperator)'.";
+  if (/ERC7984UnauthorizedSpender|UnauthorizedOperator/i.test(msg)) {
+    return "Your safe needs operator approval first. Click 'Prepare Test Dollars' in Step 1 and try again.";
+  }
+  if (/InvalidBeneficiaries/i.test(msg)) {
+    return "All 4 recipient addresses must be valid, distinct, non-zero 0x addresses.";
+  }
+  if (/InvalidGuardians/i.test(msg)) {
+    return "Guardian addresses must be valid, distinct, non-zero 0x addresses, and threshold cannot exceed guardian count.";
+  }
+  if (/InvalidState/i.test(msg)) {
+    return "This vault is not in the right state for that action. Click Refresh to check its latest status.";
+  }
+  if (/KEY_URL|Failed to fetch|NetworkError|CSP|Content Security Policy/i.test(msg)) {
+    return "Could not reach the Zama encryption service or BNB Testnet RPC. Wait a few seconds and try again.";
   }
   if (/TriggerNotReady/i.test(msg)) {
     return "This vault isn't ready to activate yet. Wait for the unlock countdown or guardian approval first.";
@@ -151,7 +163,15 @@ export function friendlyWalletError(err) {
   if (/MissingReleasePath/i.test(msg)) {
     return "Choose a release path (scheduled unlock, guardian threshold, or inactivity period).";
   }
-  return msg.length > 220 ? msg.slice(0, 220) + "…" : msg;
+  return msg.length > 220 ? msg.slice(0, 220) + "..." : msg;
+}
+
+function normalizeLiveAddress(mod, raw, label = "address") {
+  const trimmed = String(raw || "").trim();
+  if (!/^0x[a-fA-F0-9]{40}$/.test(trimmed) || /^0x0{40}$/i.test(trimmed)) {
+    throw new Error(`Invalid ${label}: ${trimmed || "(empty)"}`);
+  }
+  return mod.getAddress(trimmed.toLowerCase());
 }
 
 async function ensureChain97() {
@@ -168,10 +188,7 @@ async function ensureChain97() {
 export async function getZamaSession(walletAddress) {
   await ensureChain97();
   const mod = await loadBundle();
-  if (!mod.isAddress(walletAddress)) {
-    throw new Error("Invalid connected wallet address.");
-  }
-  const account = mod.getAddress(walletAddress);
+  const account = normalizeLiveAddress(mod, walletAddress, "connected wallet address");
   if (sdkCache && sdkCache.address.toLowerCase() === account.toLowerCase()) {
     return { ...sdkCache, mod };
   }
@@ -191,6 +208,7 @@ export async function getZamaSession(walletAddress) {
     chains: [mod.zamaBscTestnet],
     publicClient,
     walletClient,
+    ethereum: window.ethereum,
     relayers: {
       [mod.zamaBscTestnet.id]: mod.web({ offloadEncrypt: false }),
     },
@@ -206,7 +224,9 @@ export async function getZamaSession(walletAddress) {
 export async function readLiveBalances(walletAddress, vaultAddress = "") {
   const mod = await loadBundle();
   const publicClient = await getReadClient();
-  const account = mod.getAddress(walletAddress);
+  const account = normalizeLiveAddress(mod, walletAddress, "wallet address");
+  const hasValidVault = isValidLiveAddress(vaultAddress);
+  const vaultAddr = hasValidVault ? normalizeLiveAddress(mod, vaultAddress, "vault address") : "";
 
   const [tbnbWei, usdcRaw, cUsdcHandle, isOp] = await Promise.all([
     publicClient.getBalance({ address: account }),
@@ -222,13 +242,13 @@ export async function readLiveBalances(walletAddress, vaultAddress = "") {
       functionName: "confidentialBalanceOf",
       args: [account],
     }),
-    vaultAddress && mod.isAddress(vaultAddress)
+    vaultAddr
       ? publicClient
           .readContract({
             address: OFFICIAL_CUSDC_MOCK,
             abi: CUSDC_READ_ABI,
             functionName: "isOperator",
-            args: [account, mod.getAddress(vaultAddress)],
+            args: [account, vaultAddr],
           })
           .catch(() => false)
       : Promise.resolve(false),
@@ -249,14 +269,14 @@ export async function deploySilentWillVault(walletAddress) {
   const txHash = await walletClient.deployContract({
     abi: artifact.abi,
     bytecode: artifact.bytecode,
-    args: [mod.getAddress(OFFICIAL_CUSDC_MOCK)],
+    args: [normalizeLiveAddress(mod, OFFICIAL_CUSDC_MOCK, "cUSDCMock address")],
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success" || !receipt.contractAddress) {
     throw new Error("Deployment transaction reverted onchain.");
   }
   return {
-    vaultAddress: mod.getAddress(receipt.contractAddress),
+    vaultAddress: normalizeLiveAddress(mod, receipt.contractAddress, "deployed contract address"),
     txHash,
     blockNumber: receipt.blockNumber?.toString() || "",
   };
@@ -283,17 +303,23 @@ export async function shieldUsdcToConfidential(walletAddress, amountHuman = "500
   if (raw <= 0n) throw new Error("Enter a positive amount to shield.");
   const wrapped = sdk.createWrappedToken(OFFICIAL_CUSDC_MOCK);
   const res = await wrapped.shield(raw);
-  const txHash = typeof res === "string" ? res : res?.transactionHash || res?.hash || res?.wrapTxHash || "";
+  const txHash =
+    typeof res === "string"
+      ? res
+      : res?.txHash || res?.wrapTxHash || res?.transactionHash || res?.hash || "";
   return { txHash, amountFormatted: mod.formatUnits(raw, 6), result: res };
 }
 
 export async function authorizeVaultOperator(walletAddress, vaultAddress, days = 30) {
   const { sdk, mod } = await getZamaSession(walletAddress);
-  if (!mod.isAddress(vaultAddress)) throw new Error("Deploy or attach a valid SilentWillVault address first.");
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const until = Math.floor(Date.now() / 1000) + days * 86400;
   const wrapped = sdk.createWrappedToken(OFFICIAL_CUSDC_MOCK);
-  const res = await wrapped.setOperator(mod.getAddress(vaultAddress), until);
-  const txHash = typeof res === "string" ? res : res?.transactionHash || res?.hash || "";
+  const res = await wrapped.setOperator(vaultAddr, until);
+  const txHash =
+    typeof res === "string"
+      ? res
+      : res?.txHash || res?.wrapTxHash || res?.transactionHash || res?.hash || "";
   return { txHash, until };
 }
 
@@ -315,6 +341,7 @@ export async function createEncryptedVault({
   guardians = [],
   guardianThreshold = 0,
   unlockTime = 0,
+  unlockDelaySeconds = 0,
   inactivityPeriod = 0,
   vetoWindow = 0,
   weightsBps,
@@ -322,18 +349,14 @@ export async function createEncryptedVault({
 }) {
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
-  if (!mod.isAddress(vaultAddress)) throw new Error("Deploy or attach a valid SilentWillVault address first.");
-  const vaultAddr = mod.getAddress(vaultAddress);
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
 
   if (!Array.isArray(beneficiaries) || beneficiaries.length !== 4) {
     throw new Error("Exactly 4 beneficiary slot addresses are required.");
   }
-  const cleanBens = beneficiaries.map((b) => {
-    if (!mod.isAddress(String(b || "").trim())) {
-      throw new Error(`Invalid beneficiary address: ${b}`);
-    }
-    return mod.getAddress(String(b).trim());
-  });
+  const cleanBens = beneficiaries.map((b, idx) =>
+    normalizeLiveAddress(mod, b, `beneficiary address (Person ${idx + 1})`)
+  );
   if (new Set(cleanBens.map((b) => b.toLowerCase())).size !== 4) {
     throw new Error("All 4 beneficiary slot addresses must be distinct.");
   }
@@ -341,25 +364,46 @@ export async function createEncryptedVault({
   const cleanGuards = (guardians || [])
     .map((g) => String(g || "").trim())
     .filter(Boolean)
-    .map((g) => {
-      if (!mod.isAddress(g)) throw new Error(`Invalid guardian address: ${g}`);
-      return mod.getAddress(g);
-    });
+    .map((g, idx) => normalizeLiveAddress(mod, g, `guardian address (Guardian ${idx + 1})`));
   if (new Set(cleanGuards.map((g) => g.toLowerCase())).size !== cleanGuards.length) {
     throw new Error("Guardian addresses must be distinct.");
+  }
+  if (guardianThreshold > cleanGuards.length) {
+    throw new Error("Guardian threshold cannot exceed the number of guardians.");
   }
   if (!Array.isArray(weightsBps) || weightsBps.length !== 4) {
     throw new Error("Exactly 4 split weights are required.");
   }
 
-  onStage?.("Downloading Zama key & encrypting 4 secret splits in your browser…");
+  let effectiveUnlockTime = Number(unlockTime || 0);
+  if (Number(unlockDelaySeconds || 0) > 0) {
+    let chainNow = Math.floor(Date.now() / 1000);
+    try {
+      const blk = await publicClient.getBlock();
+      if (blk?.timestamp !== undefined) chainNow = Number(blk.timestamp);
+    } catch {
+      // Fallback to local clock if RPC getBlock temporarily fails
+    }
+    effectiveUnlockTime = chainNow + Number(unlockDelaySeconds);
+  } else if (effectiveUnlockTime > 0) {
+    try {
+      const blk = await publicClient.getBlock();
+      if (blk?.timestamp !== undefined) {
+        effectiveUnlockTime = Math.max(effectiveUnlockTime, Number(blk.timestamp) + 15);
+      }
+    } catch {
+      // Ignore clock check fallback
+    }
+  }
+
+  onStage?.("Downloading Zama key & encrypting 4 secret splits in your browser...");
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: weightsBps.map((v) => ({ value: Number(v), type: "euint16" })),
   });
 
-  onStage?.("Confirm createVault transaction in your wallet…");
+  onStage?.("Confirm createVault transaction in your wallet...");
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
@@ -369,7 +413,7 @@ export async function createEncryptedVault({
       cleanBens,
       cleanGuards,
       Number(guardianThreshold),
-      BigInt(unlockTime),
+      BigInt(effectiveUnlockTime),
       BigInt(inactivityPeriod),
       BigInt(vetoWindow),
       [encryptedValues[0], encryptedValues[1], encryptedValues[2], encryptedValues[3]],
@@ -377,7 +421,7 @@ export async function createEncryptedVault({
     ],
   });
 
-  onStage?.("Waiting for BSC Testnet confirmation…");
+  onStage?.("Waiting for BSC Testnet confirmation...");
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("createVault transaction reverted.");
 
@@ -406,7 +450,7 @@ export async function createEncryptedVault({
     vaultId = (BigInt(nextId) - 1n).toString();
   }
 
-  return { vaultId, txHash, encryptedHandles: encryptedValues };
+  return { vaultId, txHash, encryptedHandles: encryptedValues, unlockTime: effectiveUnlockTime };
 }
 
 export async function depositEncryptedToVault({
@@ -418,28 +462,48 @@ export async function depositEncryptedToVault({
 }) {
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
-  const vaultAddr = mod.getAddress(vaultAddress);
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const raw = mod.parseUnits(String(amountHuman), 6);
   if (raw <= 0n) throw new Error("Enter a positive cUSDCMock deposit amount.");
 
-  onStage?.("Encrypting deposit amount locally with Zama FHE…");
+  let operatorTxHash = "";
+  const isOp = await publicClient
+    .readContract({
+      address: OFFICIAL_CUSDC_MOCK,
+      abi: CUSDC_READ_ABI,
+      functionName: "isOperator",
+      args: [address, vaultAddr],
+    })
+    .catch(() => false);
+  if (!isOp) {
+    onStage?.("Authorizing your safe contract to hold private dollars (confirm in wallet)...");
+    const opRes = await authorizeVaultOperator(address, vaultAddr, 30);
+    operatorTxHash = opRes.txHash || "";
+  }
+
+  onStage?.("Encrypting deposit amount locally with Zama FHE...");
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: [{ value: raw, type: "euint64" }],
   });
 
-  onStage?.("Confirm encrypted deposit in your wallet…");
+  onStage?.("Confirm encrypted deposit in your wallet...");
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
     functionName: "deposit",
     args: [BigInt(vaultId), encryptedValues[0], inputProof],
   });
-  onStage?.("Waiting for BSC Testnet confirmation…");
+  onStage?.("Waiting for BSC Testnet confirmation...");
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("deposit transaction reverted.");
-  return { txHash, encryptedHandle: encryptedValues[0], amountFormatted: mod.formatUnits(raw, 6) };
+  return {
+    txHash,
+    operatorTxHash,
+    encryptedHandle: encryptedValues[0],
+    amountFormatted: mod.formatUnits(raw, 6),
+  };
 }
 
 export async function syncLiveTrust({
@@ -451,16 +515,16 @@ export async function syncLiveTrust({
 }) {
   const { sdk, publicClient, walletClient, address, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
-  const vaultAddr = mod.getAddress(vaultAddress);
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
 
-  onStage?.("Re-encrypting all 4 secret splits in your browser…");
+  onStage?.("Re-encrypting all 4 secret splits in your browser...");
   const { encryptedValues, inputProof } = await sdk.encrypt({
     contractAddress: vaultAddr,
     userAddress: address,
     values: weightsBps.map((v) => ({ value: Number(v), type: "euint16" })),
   });
 
-  onStage?.("Confirm unified syncTrust() in your wallet…");
+  onStage?.("Confirm unified syncTrust() in your wallet...");
   const txHash = await walletClient.writeContract({
     address: vaultAddr,
     abi: artifact.abi,
@@ -471,7 +535,7 @@ export async function syncLiveTrust({
       inputProof,
     ],
   });
-  onStage?.("Waiting for BSC Testnet confirmation…");
+  onStage?.("Waiting for BSC Testnet confirmation...");
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
   if (receipt.status !== "success") throw new Error("syncTrust transaction reverted.");
   return { txHash, encryptedHandles: encryptedValues };
@@ -480,8 +544,9 @@ export async function syncLiveTrust({
 export async function approveLiveTrigger({ walletAddress, vaultAddress, vaultId }) {
   const { publicClient, walletClient, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const txHash = await walletClient.writeContract({
-    address: mod.getAddress(vaultAddress),
+    address: vaultAddr,
     abi: artifact.abi,
     functionName: "approveTrigger",
     args: [BigInt(vaultId)],
@@ -494,8 +559,9 @@ export async function approveLiveTrigger({ walletAddress, vaultAddress, vaultId 
 export async function activateLiveVault({ walletAddress, vaultAddress, vaultId }) {
   const { publicClient, walletClient, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const txHash = await walletClient.writeContract({
-    address: mod.getAddress(vaultAddress),
+    address: vaultAddr,
     abi: artifact.abi,
     functionName: "activateVault",
     args: [BigInt(vaultId)],
@@ -508,8 +574,9 @@ export async function activateLiveVault({ walletAddress, vaultAddress, vaultId }
 export async function claimLiveShare({ walletAddress, vaultAddress, vaultId }) {
   const { publicClient, walletClient, mod } = await getZamaSession(walletAddress);
   const artifact = await loadVaultArtifact();
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
   const txHash = await walletClient.writeContract({
-    address: mod.getAddress(vaultAddress),
+    address: vaultAddr,
     abi: artifact.abi,
     functionName: "claim",
     args: [BigInt(vaultId)],
@@ -525,7 +592,10 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
   const mod = await loadBundle();
   const artifact = await loadVaultArtifact();
   const publicClient = await getReadClient();
-  const vaultAddr = mod.getAddress(vaultAddress);
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
+  const viewerAddr = isValidLiveAddress(viewerAddress)
+    ? normalizeLiveAddress(mod, viewerAddress, "viewer address")
+    : "";
   const idBig = BigInt(vaultId);
 
   const [meta, principalHandle, w0, w1, w2, w3, claimed0, claimed1, claimed2, claimed3, slotInfo] =
@@ -540,12 +610,12 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
       publicClient.readContract({ address: vaultAddr, abi: artifact.abi, functionName: "hasSlotClaimed", args: [idBig, 1] }),
       publicClient.readContract({ address: vaultAddr, abi: artifact.abi, functionName: "hasSlotClaimed", args: [idBig, 2] }),
       publicClient.readContract({ address: vaultAddr, abi: artifact.abi, functionName: "hasSlotClaimed", args: [idBig, 3] }),
-      viewerAddress && mod.isAddress(viewerAddress)
+      viewerAddr
         ? publicClient.readContract({
             address: vaultAddr,
             abi: artifact.abi,
             functionName: "getSlotOf",
-            args: [idBig, mod.getAddress(viewerAddress)],
+            args: [idBig, viewerAddr],
           })
         : Promise.resolve([false, 0]),
     ]);
@@ -585,7 +655,7 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
     principalHandle: String(principalHandle),
     weightHandles: [String(w0), String(w1), String(w2), String(w3)],
     viewerIsGrantor: Boolean(
-      viewerAddress && meta[0].toLowerCase() === viewerAddress.toLowerCase()
+      viewerAddr && meta[0].toLowerCase() === viewerAddr.toLowerCase()
     ),
     viewerIsBeneficiary: Boolean(isBeneficiary),
     viewerSlot: Number(mySlot),
@@ -596,7 +666,7 @@ export async function fetchLiveVaultState({ vaultAddress, vaultId, viewerAddress
 
 export async function decryptLiveVaultState({ walletAddress, vaultAddress, vaultState }) {
   const { sdk, mod } = await getZamaSession(walletAddress);
-  const vaultAddr = mod.getAddress(vaultAddress);
+  const vaultAddr = normalizeLiveAddress(mod, vaultAddress, "SilentWillVault address");
 
   const items = [];
   const metaMap = [];
@@ -653,5 +723,6 @@ export async function decryptLiveVaultState({ walletAddress, vaultAddress, vault
 }
 
 export function isValidLiveAddress(addr) {
-  return /^0x[a-fA-F0-9]{40}$/.test(String(addr || "").trim());
+  const s = String(addr || "").trim();
+  return /^0x[a-fA-F0-9]{40}$/.test(s) && !/^0x0{40}$/i.test(s);
 }

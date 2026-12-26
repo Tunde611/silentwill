@@ -2316,12 +2316,12 @@ function bindEvents() {
   // Live BSC Testnet (Chain 97) Simplified 3-Step Zama FHE Studio
   // -------------------------------------------------------------------------
   const ZERO_PLACEHOLDERS = [
-    "0x000000000000000000000000000000000000dEa1",
+    "0x000000000000000000000000000000000000deA1",
     "0x000000000000000000000000000000000000dEa2",
-    "0x000000000000000000000000000000000000dEa3",
-    "0x000000000000000000000000000000000000dEa4",
-    "0x000000000000000000000000000000000000dEa5",
-    "0x000000000000000000000000000000000000dEa6",
+    "0x000000000000000000000000000000000000DEA3",
+    "0x000000000000000000000000000000000000DeA4",
+    "0x000000000000000000000000000000000000Dea5",
+    "0x000000000000000000000000000000000000dEA6",
   ];
 
   const DEFAULT_LIVE_PCTS = {
@@ -3047,10 +3047,10 @@ function bindEvents() {
 
       let guardians = [];
       let guardianThreshold = 0;
-      let unlockTime = 0;
+      let unlockDelaySeconds = 0;
       let vetoWindow = 0;
       if (liveState.guardianCount === 0) {
-        unlockTime = Math.floor(Date.now() / 1000) + liveState.unlockSeconds;
+        unlockDelaySeconds = liveState.unlockSeconds;
       } else {
         const seenG = new Set();
         for (let i = 0; i < liveState.guardianCount; i++) {
@@ -3076,7 +3076,8 @@ function bindEvents() {
         beneficiaries,
         guardians,
         guardianThreshold,
-        unlockTime,
+        unlockTime: 0,
+        unlockDelaySeconds,
         inactivityPeriod: 0,
         vetoWindow,
         weightsBps,
@@ -3108,6 +3109,9 @@ function bindEvents() {
           amountHuman: depositAmt,
           onStage: (msg) => setLiveProgress("live-create-progress", `Step 2 of 2: ${msg}`),
         });
+        if (dep.operatorTxHash) {
+          pushLiveProof("setOperator(vault, 30d)", dep.operatorTxHash, shortHex(vaultAddr, 8, 6));
+        }
         pushLiveProof(`deposit #${created.vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
         if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
         showToast(`Safe #${created.vaultId} created and funded!`);
@@ -3162,6 +3166,9 @@ function bindEvents() {
         onStage: (msg) => setLiveProgress("live-manage-progress", msg),
       });
       if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
+      if (dep.operatorTxHash) {
+        pushLiveProof("setOperator(vault, 30d)", dep.operatorTxHash, shortHex(vaultAddr, 8, 6));
+      }
       pushLiveProof(`deposit #${vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
       showToast(`Deposited ${dep.amountFormatted} into Vault #${vaultId}`);
       await refreshLiveBalances();
