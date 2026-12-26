@@ -54,8 +54,16 @@ const result = await esbuild.build({
 const bundlePath = path.join(DIST_DIR, "zama-sdk.bundle.mjs");
 const bundleBytes = fs.statSync(bundlePath).size;
 
-// 2. Discover any WASM assets in node_modules for Zama/TFHE/TKMS
+// 2. Discover & copy exact SHA-256-matched WASM binaries for Zama/TFHE/TKMS
+const crypto = await import("node:crypto");
+const EXPECTED_WASM = {
+  "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec": "tfhe_bg.v1.5.3.wasm",
+  "ecd1841ad42226629c1a665ba784e073f2e780137f7986b00088c9227acb9760": "tfhe_bg.v1.6.2.wasm",
+  "31cfb31392445ae2630f560b961edd21c72e40d58cb20c455f9fc4d4750bb9a0": "kms_lib_bg.v0.13.10.wasm",
+  "be54c8f11daf048b897b41cf6e6735895490cdca77f2a01c01be0d6fbf369c81": "kms_lib_bg.v0.13.20-0.wasm",
+};
 const wasmFiles = [];
+const copiedByName = new Set();
 function walkWasm(dir) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -63,18 +71,20 @@ function walkWasm(dir) {
     if (entry.isDirectory()) {
       walkWasm(full);
     } else if (entry.name.endsWith(".wasm")) {
-      wasmFiles.push({ full, name: entry.name, size: fs.statSync(full).size });
+      const buf = fs.readFileSync(full);
+      const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+      const targetName = EXPECTED_WASM[sha256];
+      if (targetName && !copiedByName.has(targetName)) {
+        fs.mkdirSync(WASM_DIR, { recursive: true });
+        fs.copyFileSync(full, path.join(WASM_DIR, targetName));
+        copiedByName.add(targetName);
+        wasmFiles.push({ name: targetName, source: path.relative(process.cwd(), full), size: buf.length, sha256 });
+      }
     }
   }
 }
 for (const pkg of ["@zama-fhe", "@fhevm", "tfhe", "tkms", "node-tfhe", "node-tkms"]) {
   walkWasm(path.resolve("node_modules", pkg));
-}
-if (wasmFiles.length > 0) {
-  fs.mkdirSync(WASM_DIR, { recursive: true });
-  for (const wf of wasmFiles) {
-    fs.copyFileSync(wf.full, path.join(WASM_DIR, wf.name));
-  }
 }
 
 // 3. Serialize @zama-fhe/sdk/chains bscTestnet preset safely

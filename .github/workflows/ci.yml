@@ -56,22 +56,20 @@ jobs:
                 console.log(p, j.version, "exports:", JSON.stringify(j.exports || j.main || ""));
               }
             }
-            const tDir = "node_modules/@fhevm/hardhat-plugin-v3/_types";
-            if (fs.existsSync(tDir)) {
-              const walk = (d) => {
-                for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-                  const full = path.join(d, e.name);
-                  if (e.isDirectory()) walk(full);
-                  else if (e.name.endsWith(".d.ts")) {
-                    const txt = fs.readFileSync(full, "utf8");
-                    if (txt.includes("encrypt") || txt.includes("decrypt") || txt.includes("Fhevm")) {
-                      console.log("--- FILE:", full, "---");
-                      console.log(txt.slice(0, 6000));
-                    }
-                  }
-                }
-              };
-              walk(tDir);
+            const fullTypes = "node_modules/@fhevm/hardhat-plugin-v3/_types/types.d.ts";
+            if (fs.existsSync(fullTypes)) {
+              console.log("--- FULL types.d.ts ---");
+              console.log(fs.readFileSync(fullTypes, "utf8"));
+            }
+            const fhevmConn = "node_modules/@fhevm/hardhat-plugin-v3/_esm/internal/FhevmConnection.js";
+            if (fs.existsSync(fhevmConn)) {
+              console.log("--- FULL FhevmConnection.js ---");
+              console.log(fs.readFileSync(fhevmConn, "utf8").slice(0, 8000));
+            }
+            const sdkEnc = "node_modules/@fhevm/sdk/_types/actions/encrypt.d.ts";
+            if (fs.existsSync(sdkEnc)) {
+              console.log("--- sdk encrypt.d.ts ---");
+              console.log(fs.readFileSync(sdkEnc, "utf8").slice(0, 5000));
             }
           ' >> ../ci-out/debug.log 2>&1 || true
 
