@@ -3360,24 +3360,16 @@ body.is-tour-active .mobile-action-bar {
 
 @media (max-width: 480px) {
   .topbar-inner {
-    gap: 8px;
+    gap: 6px;
     padding: 10px 12px;
-  }
-  .brand-logo-img {
-    height: 30px;
   }
   .header-meta {
     gap: 6px;
   }
-  .network-label {
-    display: inline-flex;
-    padding: 5px 8px;
-    font-size: 0.7rem;
-  }
   .header-wallet-btn {
     padding: 0 11px;
     font-size: 0.76rem;
-    min-height: 34px;
+    min-height: 36px;
   }
 }
 
@@ -4634,6 +4626,174 @@ body.is-tour-active .mobile-action-bar {
 
 .judge-prereq-list strong {
   color: var(--ink);
+}
+
+/* Mobile logo-only crest swap so Connect Wallet always fits without clipping */
+.brand-logo-mark {
+  display: none;
+}
+
+.claim-label-short {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .brand-logo-full {
+    display: none;
+  }
+  .brand-logo-mark {
+    display: block;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+  }
+  .network-label {
+    display: none;
+  }
+  .topbar-inner {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .header-meta {
+    gap: 6px;
+    min-width: 0;
+  }
+  .guide-trigger-btn {
+    padding: 0 9px;
+    font-size: 0.76rem;
+    min-height: 36px;
+  }
+  .header-wallet-btn {
+    padding: 0 11px;
+    font-size: 0.78rem;
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .claim-label-full {
+    display: none;
+  }
+  .claim-label-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 380px) {
+  #btn-open-guide span {
+    display: none;
+  }
+  #btn-open-guide {
+    padding: 0 8px;
+  }
+}
+
+/* Claim Profile Open Claims vs Claimed Vaults tab bar */
+.profile-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.profile-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+
+.profile-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.profile-tab.is-active {
+  color: var(--ink);
+  background: var(--surface-elevated);
+  border-color: rgba(209, 169, 84, 0.36);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.profile-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(209, 169, 84, 0.14);
+  color: var(--gold);
+}
+
+.profile-tab.is-active .profile-tab-count {
+  background: var(--gold);
+  color: #14110b;
+}
+
+/* Unlocked Beneficiary Claimable Amount Banner */
+.claimable-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  background: rgba(54, 170, 128, 0.12);
+  border: 1px solid rgba(54, 170, 128, 0.38);
+}
+
+.claimable-banner[hidden] {
+  display: none;
+}
+
+.claimable-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.claimable-banner-copy strong {
+  font-size: 0.96rem;
+  color: var(--ink);
+}
+
+.profile-claimable-box {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(54, 170, 128, 0.11);
+  border: 1px solid rgba(54, 170, 128, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-claimable-box strong {
+  color: #6ce5b6;
+  font-size: 0.9rem;
 }
 
 /* Reduced motion accessibility (Must rule) */

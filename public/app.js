@@ -30,6 +30,7 @@ import {
   authorizeVaultOperator,
   claimLiveShare,
   createEncryptedVault,
+  decryptClaimableShare,
   decryptLiveVaultState,
   decryptMyCUsdcBalance,
   deploySilentWillVault,
@@ -43,6 +44,7 @@ import {
   scanMyLiveVaults,
   shieldUsdcToConfidential,
   syncLiveTrust,
+  unshieldConfidentialToUsdc,
 } from "./js/zama-live.js";
 
 const STEP_META = [
@@ -218,7 +220,9 @@ const liveState = {
   unlockSeconds: 60,
   vetoSeconds: 30,
   lastBalances: null,
+  lastCUsdcHandle: "",
   decryptedCUsdc: null,
+  decryptedCUsdcRaw: null,
   claimMode: false,
   showCreatorInClaimMode: false,
   inboxMatches: [],
@@ -227,7 +231,9 @@ const liveState = {
   lastScanAt: 0,
   lastScanTotalVaults: 0,
   lastScanContract: "",
+  profileTab: "open",
   profileDecryptedByKey: new Map(),
+  profileClaimableByKey: new Map(),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -2302,7 +2308,8 @@ function syncSetupCardUI() {
   const isUsingShared =
     hasContract && sharedAddr && liveState.vaultAddress.toLowerCase() === sharedAddr.toLowerCase();
   const bal = liveState.lastBalances;
-  const hasCUsdc = Boolean(bal && !/^0x0+$/.test(bal.cUsdcHandle));
+  const knownEmptyCUsdc = liveState.decryptedCUsdcRaw !== null && liveState.decryptedCUsdcRaw === 0n;
+  const hasCUsdc = Boolean(bal && !/^0x0+$/.test(bal.cUsdcHandle) && !knownEmptyCUsdc);
   const isOp = Boolean(bal && bal.isOperator);
   const allReady = hasWallet && hasContract && hasCUsdc && isOp;
 
@@ -2658,11 +2665,30 @@ function updateClaimProfileScanBanner() {
   statusEl.hidden = true;
 }
 
+function syncClaimProfileTabUI(openCount = 0, claimedCount = 0) {
+  const openBtn = $("tab-profile-open");
+  const claimedBtn = $("tab-profile-claimed");
+  const openCountEl = $("profile-open-count");
+  const claimedCountEl = $("profile-claimed-count");
+  const isClaimed = liveState.profileTab === "claimed";
+  if (openCountEl) openCountEl.textContent = String(openCount);
+  if (claimedCountEl) claimedCountEl.textContent = String(claimedCount);
+  if (openBtn) {
+    openBtn.classList.toggle("is-active", !isClaimed);
+    openBtn.setAttribute("aria-selected", String(!isClaimed));
+  }
+  if (claimedBtn) {
+    claimedBtn.classList.toggle("is-active", isClaimed);
+    claimedBtn.setAttribute("aria-selected", String(isClaimed));
+  }
+}
+
 function renderClaimProfile() {
   const list = $("claim-profile-list");
   const walletEl = $("claim-profile-wallet");
   const rescanBtn = $("btn-profile-rescan");
   const altBox = $("profile-alt-contract-wrap");
+  const tabsBar = $("claim-profile-tabs");
   if (!list) return;
   list.replaceChildren();
   updateClaimProfileScanBanner();
@@ -2691,6 +2717,11 @@ function renderClaimProfile() {
 
   // LIVE WALLET MODE: strictly live onchain results only, NEVER fall back to simulated "(Preview)" vaults!
   if (hasWallet) {
+    const openMatches = liveMatches.filter((m) => !(m.isBeneficiary && m.claimed) && m.stateCode !== 3);
+    const claimedMatches = liveMatches.filter((m) => (m.isBeneficiary && m.claimed) || m.stateCode === 3);
+    if (tabsBar) tabsBar.hidden = false;
+    syncClaimProfileTabUI(openMatches.length, claimedMatches.length);
+
     if (liveState.chainId !== BSC_TESTNET.chainIdDec) {
       const empty = document.createElement("div");
       empty.className = "profile-empty";
@@ -2710,8 +2741,37 @@ function renderClaimProfile() {
     }
 
     if (liveMatches.length > 0) {
+      const activeList = liveState.profileTab === "claimed" ? claimedMatches : openMatches;
+      if (activeList.length === 0) {
+        const emptyTab = document.createElement("div");
+        emptyTab.className = "profile-empty";
+        const msg = document.createElement("p");
+        msg.className = "field-help";
+        const switchBtn = document.createElement("button");
+        switchBtn.type = "button";
+        switchBtn.className = "secondary-btn";
+        if (liveState.profileTab === "open") {
+          msg.textContent = "No open claims remaining. All matched vaults have already been claimed or closed.";
+          switchBtn.textContent = `View Claimed Vaults (${claimedMatches.length})`;
+          switchBtn.addEventListener("click", () => {
+            liveState.profileTab = "claimed";
+            renderClaimProfile();
+          });
+        } else {
+          msg.textContent = "No claimed vaults yet. Open claims waiting for action are in the Open Claims tab.";
+          switchBtn.textContent = `View Open Claims (${openMatches.length})`;
+          switchBtn.addEventListener("click", () => {
+            liveState.profileTab = "open";
+            renderClaimProfile();
+          });
+        }
+        emptyTab.append(msg, switchBtn);
+        list.appendChild(emptyTab);
+        return;
+      }
+
       const nowSec = Math.floor(Date.now() / 1000);
-      liveMatches.forEach((m) => {
+      activeList.forEach((m) => {
         const card = document.createElement("article");
         card.className = "profile-vault-card";
         const cardKey = `${(m.contractAddress || liveState.vaultAddress).toLowerCase()}:${m.vaultId}`;
@@ -2759,8 +2819,12 @@ function renderClaimProfile() {
           createProfileKvRow("Vault Balance", "[ENCRYPTED]", { locked: true }),
           createProfileKvRow(
             "Percentage Split",
-            m.claimed ? "Claimed (decrypt below)" : "[ENCRYPTED]",
-            { locked: !m.claimed }
+            m.claimed
+              ? "Claimed (decrypt receipt below)"
+              : m.isBeneficiary && m.stateCode === 2
+                ? "Unlocked (check claimable amount below)"
+                : "[ENCRYPTED]",
+            { locked: !m.claimed && !(m.isBeneficiary && m.stateCode === 2) }
           )
         );
 
@@ -2789,20 +2853,7 @@ function renderClaimProfile() {
           kv.append(createProfileKvRow("Unlock / Veto Timer", countdownText));
         }
 
-        const cachedDecrypted = liveState.profileDecryptedByKey.get(cardKey);
-        let decryptedBox = null;
-        if (cachedDecrypted && cachedDecrypted.length > 0) {
-          decryptedBox = document.createElement("div");
-          decryptedBox.className = "profile-decrypted-box";
-          cachedDecrypted.forEach((item) => {
-            decryptedBox.appendChild(createProfileKvRow(decorateDecryptLabel(item.label, m), item.display));
-          });
-        }
-
-        const actions = document.createElement("div");
-        actions.className = "profile-vault-actions";
         const targetVaultAddr = m.contractAddress || liveState.vaultAddress;
-
         const runInlineAction = async (btn, busyLabel, fn) => {
           profileActionBusy = true;
           const prevLabel = btn.textContent;
@@ -2821,6 +2872,82 @@ function renderClaimProfile() {
             }
           }
         };
+
+        // Unlocked Beneficiary Pre-Claim Amount Box (strictly shown only after stateCode === 2!)
+        const cachedClaimable = liveState.profileClaimableByKey.get(cardKey);
+        let claimableBox = null;
+        if (m.isBeneficiary && m.stateCode === 2 && !m.claimed) {
+          claimableBox = document.createElement("div");
+          claimableBox.className = "profile-claimable-box";
+          const copyWrap = document.createElement("div");
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "field-help";
+          labelSpan.style.display = "block";
+          const amtStrong = document.createElement("strong");
+          amtStrong.className = "tabular";
+          if (cachedClaimable) {
+            labelSpan.textContent = cachedClaimable.unfunded
+              ? "Safe unlocked with $0 deposited"
+              : cachedClaimable.raw === 0n
+                ? "Your unlocked share (0% privacy slot)"
+                : "Amount you are about to claim (private cUSDCMock)";
+            amtStrong.textContent = `$${cachedClaimable.formatted} cUSDCMock`;
+          } else {
+            labelSpan.textContent = "Safe Unlocked · Free signature";
+            amtStrong.textContent = "Check your exact claimable amount";
+          }
+          copyWrap.append(labelSpan, amtStrong);
+
+          const checkBtn = document.createElement("button");
+          checkBtn.type = "button";
+          checkBtn.className = "ghost-btn";
+          checkBtn.textContent = cachedClaimable ? "Refresh Amount" : "Check Claimable Amount";
+          checkBtn.addEventListener("click", () =>
+            runInlineAction(checkBtn, "Decrypting...", async () => {
+              const res = await decryptClaimableShare({
+                walletAddress: liveState.account,
+                vaultAddress: targetVaultAddr,
+                vaultId: m.vaultId,
+              });
+              liveState.profileClaimableByKey.set(cardKey, res);
+              showToast(`Vault #${m.vaultId} claimable share: $${res.formatted} cUSDCMock`);
+            })
+          );
+          claimableBox.append(copyWrap, checkBtn);
+        }
+
+        const cachedDecrypted = liveState.profileDecryptedByKey.get(cardKey);
+        let decryptedBox = null;
+        let unwrapCandidateRaw = 0n;
+        let unwrapCandidateFormatted = "";
+        if (cachedDecrypted && cachedDecrypted.length > 0) {
+          decryptedBox = document.createElement("div");
+          decryptedBox.className = "profile-decrypted-box";
+          cachedDecrypted.forEach((item) => {
+            decryptedBox.appendChild(createProfileKvRow(decorateDecryptLabel(item.label, m), item.display));
+            if (m.claimed && /Claimed Receipt|Final Share/i.test(item.label)) {
+              try {
+                const r = BigInt(item.raw || "0");
+                if (r > unwrapCandidateRaw) {
+                  unwrapCandidateRaw = r;
+                  unwrapCandidateFormatted = String(item.display || "").replace(/\s*cUSDCMock.*$/i, "").trim();
+                }
+              } catch {
+                // Ignore non-bigint raw values
+              }
+            }
+          });
+          if (m.claimed && unwrapCandidateRaw > 0n) {
+            const note = document.createElement("span");
+            note.className = "field-help";
+            note.textContent =
+              "Claimed tokens are already in your wallet as private cUSDCMock. Tap Unwrap below to convert them into plain USDCMock visible in MetaMask.";
+            decryptedBox.appendChild(note);
+          }
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "profile-vault-actions";
 
         // Active (Locked): Guardian approve emergency unlock
         if (m.isGuardian && m.stateCode === 0 && (m.guardianThreshold || 0) > 0) {
@@ -2869,7 +2996,10 @@ function renderClaimProfile() {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "primary-btn";
-          btn.textContent = "Claim My Private Share";
+          btn.textContent =
+            cachedClaimable && cachedClaimable.raw > 0n
+              ? `Claim $${cachedClaimable.formatted} cUSDCMock`
+              : "Claim My Private Share";
           btn.addEventListener("click", () =>
             runInlineAction(btn, "Claiming...", async () => {
               const res = await claimLiveShare({
@@ -2877,10 +3007,17 @@ function renderClaimProfile() {
                 vaultAddress: targetVaultAddr,
                 vaultId: m.vaultId,
               });
+              liveState.decryptedCUsdc = null;
+              liveState.decryptedCUsdcRaw = null;
+              liveState.lastCUsdcHandle = "";
               liveState.profileDecryptedByKey.delete(cardKey);
+              liveState.profileClaimableByKey.delete(cardKey);
               liveActions?.pushLiveProof?.(`claim #${m.vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
-              showToast(`Claimed Vault #${m.vaultId}! Tap Reveal My Private Values below.`);
+              await liveActions?.refreshLiveBalances?.();
               await refreshMyVaultInbox({ silent: true });
+              showToast(
+                `Claimed Vault #${m.vaultId}! Moved to Claimed Vaults tab. Tap Reveal or Unwrap to plain USDCMock.`
+              );
             })
           );
           actions.appendChild(btn);
@@ -2911,6 +3048,20 @@ function renderClaimProfile() {
           actions.appendChild(btn);
         }
 
+        // Claimed beneficiary with non-zero revealed receipt: 1-click Unwrap to plain USDCMock
+        if (m.isBeneficiary && m.claimed && unwrapCandidateRaw > 0n) {
+          const unwrapBtn = document.createElement("button");
+          unwrapBtn.type = "button";
+          unwrapBtn.className = "secondary-btn";
+          unwrapBtn.textContent = `Unwrap $${unwrapCandidateFormatted} to Plain USDCMock`;
+          unwrapBtn.addEventListener("click", () =>
+            runInlineAction(unwrapBtn, "Unwrapping...", async () => {
+              await liveActions?.unwrapCUsdc?.(unwrapCandidateRaw);
+            })
+          );
+          actions.appendChild(unwrapBtn);
+        }
+
         // Open Full Vault link/button
         const openBtn = document.createElement("button");
         openBtn.type = "button";
@@ -2926,6 +3077,7 @@ function renderClaimProfile() {
         actions.appendChild(openBtn);
 
         card.append(head, kv);
+        if (claimableBox) card.appendChild(claimableBox);
         if (decryptedBox) card.appendChild(decryptedBox);
         card.appendChild(actions);
         list.appendChild(card);
@@ -2951,6 +3103,35 @@ function renderClaimProfile() {
     const p = preset();
     const previewSlotIdx = 1;
     const isClaimed = Boolean(state.claimed[previewSlotIdx]);
+    const isClosed = isClaimed || state.vaultState === "Cancelled";
+    if (tabsBar) tabsBar.hidden = false;
+    syncClaimProfileTabUI(isClosed ? 0 : 1, isClosed ? 1 : 0);
+
+    const showCard =
+      (liveState.profileTab === "claimed" && isClosed) ||
+      (liveState.profileTab !== "claimed" && !isClosed);
+    if (!showCard) {
+      const emptyTab = document.createElement("div");
+      emptyTab.className = "profile-empty";
+      const msg = document.createElement("p");
+      msg.className = "field-help";
+      msg.textContent =
+        liveState.profileTab === "claimed"
+          ? "No claimed preview vaults yet. Claim the unlocked vault in Open Claims to watch it move here."
+          : "No open claims left in this preview. Check Claimed Vaults to view your claimed receipt.";
+      const swBtn = document.createElement("button");
+      swBtn.type = "button";
+      swBtn.className = "secondary-btn";
+      swBtn.textContent = liveState.profileTab === "claimed" ? "View Open Claims (1)" : "View Claimed Vaults (1)";
+      swBtn.addEventListener("click", () => {
+        liveState.profileTab = liveState.profileTab === "claimed" ? "open" : "claimed";
+        renderClaimProfile();
+      });
+      emptyTab.append(msg, swBtn);
+      list.appendChild(emptyTab);
+      return;
+    }
+
     const statusLabel = isClaimed
       ? "Claimed"
       : state.vaultState === "Activated"
@@ -3000,6 +3181,22 @@ function renderClaimProfile() {
       );
     }
 
+    let previewClaimableBox = null;
+    if (state.vaultState === "Activated" && !isClaimed) {
+      previewClaimableBox = document.createElement("div");
+      previewClaimableBox.className = "profile-claimable-box";
+      const copyWrap = document.createElement("div");
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "field-help";
+      labelSpan.style.display = "block";
+      labelSpan.textContent = "Safe Unlocked · Amount you are about to claim";
+      const amtStrong = document.createElement("strong");
+      amtStrong.className = "tabular";
+      amtStrong.textContent = `${formatUsdc(state.finalShares[previewSlotIdx] || 0n)} cUSDC`;
+      copyWrap.append(labelSpan, amtStrong);
+      previewClaimableBox.appendChild(copyWrap);
+    }
+
     const actions = document.createElement("div");
     actions.className = "profile-vault-actions";
 
@@ -3032,7 +3229,7 @@ function renderClaimProfile() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "primary-btn";
-      btn.textContent = "Claim My Private Share";
+      btn.textContent = `Claim ${formatUsdc(state.finalShares[previewSlotIdx] || 0n)}`;
       btn.addEventListener("click", async () => {
         await handleClaim(previewSlotIdx);
         renderClaimProfile();
@@ -3054,12 +3251,16 @@ function renderClaimProfile() {
     });
     actions.appendChild(revealBtn);
 
-    card.append(head, kv, actions);
+    card.append(head, kv);
+    if (previewClaimableBox) card.appendChild(previewClaimableBox);
+    card.appendChild(actions);
     list.appendChild(card);
     return;
   }
 
   // DISCONNECTED DEFAULT STATE
+  if (tabsBar) tabsBar.hidden = true;
+  syncClaimProfileTabUI(0, 0);
   const empty = document.createElement("div");
   empty.className = "profile-empty";
   const p = document.createElement("p");
@@ -3368,7 +3569,9 @@ function clearWalletDisplay(toastMsg = "") {
   liveState.loadedVaultKey = "";
   liveState.vaultMeta = null;
   liveState.lastBalances = null;
+  liveState.lastCUsdcHandle = "";
   liveState.decryptedCUsdc = null;
+  liveState.decryptedCUsdcRaw = null;
   liveState.setupExpanded = false;
   liveState.inboxMatches = [];
   liveState.notifiedKeys.clear();
@@ -3377,7 +3580,11 @@ function clearWalletDisplay(toastMsg = "") {
   liveState.lastScanTotalVaults = 0;
   liveState.lastScanContract = "";
   liveState.profileDecryptedByKey.clear();
+  liveState.profileClaimableByKey.clear();
   clearLiveDecryptedResults();
+  if ($("btn-live-unwrap-cusdc")) $("btn-live-unwrap-cusdc").hidden = true;
+  if ($("btn-live-unwrap-vault")) $("btn-live-unwrap-vault").hidden = true;
+  if ($("live-claimable-banner")) $("live-claimable-banner").hidden = true;
 
   if (liveState.claimMode && isValidLiveAddress(liveState.vaultAddress) && liveState.vaultId) {
     liveActions?.refreshLiveVaultMeta(liveState.vaultId).catch(() => {});
@@ -3792,6 +3999,14 @@ function bindEvents() {
   $("claim-profile-backdrop")?.addEventListener("click", (e) => {
     if (e.target === $("claim-profile-backdrop")) closeClaimProfile();
   });
+  $("tab-profile-open")?.addEventListener("click", () => {
+    liveState.profileTab = "open";
+    renderClaimProfile();
+  });
+  $("tab-profile-claimed")?.addEventListener("click", () => {
+    liveState.profileTab = "claimed";
+    renderClaimProfile();
+  });
   $("btn-profile-rescan")?.addEventListener("click", async () => {
     setBtnBusy("btn-profile-rescan", true, "Scanning...");
     try {
@@ -3817,6 +4032,7 @@ function bindEvents() {
       }
       liveState.vaultAddress = addr;
       liveState.profileDecryptedByKey.clear();
+      liveState.profileClaimableByKey.clear();
       saveContractAddress(addr);
       if ($("custom-vault-address")) $("custom-vault-address").value = addr;
       if (inputEl) inputEl.value = "";
@@ -4304,10 +4520,40 @@ function bindEvents() {
     });
   };
 
+  const syncUnwrapButtons = () => {
+    const hasPositiveDecrypted =
+      liveState.decryptedCUsdcRaw !== null && liveState.decryptedCUsdcRaw > 0n;
+    const step1Btn = $("btn-live-unwrap-cusdc");
+    if (step1Btn) {
+      step1Btn.hidden = !hasPositiveDecrypted;
+      if (hasPositiveDecrypted && !step1Btn.dataset.origLabel) {
+        step1Btn.textContent = `Unwrap $${liveState.decryptedCUsdc} to USDCMock`;
+      }
+    }
+    const meta = liveState.vaultMeta;
+    const step3Btn = $("btn-live-unwrap-vault");
+    if (step3Btn) {
+      const canUnwrapFromVault = Boolean(
+        meta &&
+          meta.viewerIsBeneficiary &&
+          meta.claimed?.[meta.viewerSlot] &&
+          (hasPositiveDecrypted ||
+            (liveState.lastBalances && !/^0x0+$/.test(String(liveState.lastBalances.cUsdcHandle || ""))))
+      );
+      step3Btn.hidden = !canUnwrapFromVault;
+    }
+  };
+
   const refreshLiveBalances = async () => {
     if (!liveState.account) return;
     try {
       const bal = await readLiveBalances(liveState.account, liveState.vaultAddress);
+      const nextHandle = String(bal.cUsdcHandle || "").toLowerCase();
+      if (liveState.lastCUsdcHandle && nextHandle !== liveState.lastCUsdcHandle) {
+        liveState.decryptedCUsdc = null;
+        liveState.decryptedCUsdcRaw = null;
+      }
+      liveState.lastCUsdcHandle = nextHandle;
       liveState.lastBalances = bal;
       const tbnbText = formatTbnb(bal.tbnbWei);
       if ($("wallet-tbnb-out")) $("wallet-tbnb-out").textContent = tbnbText;
@@ -4316,14 +4562,17 @@ function bindEvents() {
       if ($("menu-wallet-usdc")) $("menu-wallet-usdc").textContent = `${bal.usdcFormatted}`;
       if ($("wallet-cusdc-out")) {
         const isZero = /^0x0+$/.test(bal.cUsdcHandle);
-        if (liveState.decryptedCUsdc && !isZero) {
-          $("wallet-cusdc-out").textContent = `${liveState.decryptedCUsdc} cUSDCMock`;
-        } else if (isZero) {
+        if (isZero) {
+          liveState.decryptedCUsdc = "0.00";
+          liveState.decryptedCUsdcRaw = 0n;
           $("wallet-cusdc-out").textContent = "0.00 (empty)";
+        } else if (liveState.decryptedCUsdc !== null) {
+          $("wallet-cusdc-out").textContent = `${liveState.decryptedCUsdc} cUSDCMock`;
         } else {
-          $("wallet-cusdc-out").textContent = shortHex(bal.cUsdcHandle, 6, 4);
+          $("wallet-cusdc-out").textContent = `Encrypted (${shortHex(bal.cUsdcHandle, 6, 4)})`;
         }
       }
+      syncUnwrapButtons();
       syncSetupCardUI();
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
@@ -4509,11 +4758,56 @@ function bindEvents() {
       if ($("btn-live-activate")) {
         $("btn-live-activate").hidden = !(vetoElapsed || unlockReached);
       }
-      if ($("btn-live-claim")) {
-        $("btn-live-claim").hidden = !(
-          meta.stateCode === 2 && meta.viewerIsBeneficiary && !meta.claimed[meta.viewerSlot]
-        );
+      const canClaimNow = Boolean(
+        meta.stateCode === 2 && meta.viewerIsBeneficiary && !meta.claimed[meta.viewerSlot]
+      );
+      const cachedClaimable = liveState.profileClaimableByKey.get(nextKey);
+      const claimableBanner = $("live-claimable-banner");
+      if (claimableBanner) {
+        claimableBanner.hidden = !canClaimNow;
+        if (canClaimNow) {
+          const amtEl = $("live-claimable-amount");
+          const subEl = $("live-claimable-sub");
+          const checkBtn = $("btn-live-check-claimable");
+          if (cachedClaimable) {
+            if (amtEl) {
+              amtEl.textContent = cachedClaimable.unfunded
+                ? "You are about to claim: $0.00 cUSDCMock (safe unlocked with $0 deposited)"
+                : cachedClaimable.raw === 0n
+                  ? "You are about to claim: $0.00 cUSDCMock (0% privacy slot)"
+                  : `You are about to claim: $${cachedClaimable.formatted} cUSDCMock`;
+            }
+            if (subEl) {
+              subEl.textContent =
+                cachedClaimable.raw > 0n
+                  ? "Claiming transfers this encrypted cUSDCMock straight to your wallet. Afterwards you can unwrap it to plain USDCMock anytime."
+                  : "Even 0% slots execute a real zero-masked claim so observers cannot tell who received funds.";
+            }
+            if (checkBtn && !checkBtn.dataset.origLabel) {
+              checkBtn.textContent = "Refresh Claimable Amount";
+            }
+          } else {
+            if (amtEl) amtEl.textContent = "Tap below to see your exact claimable amount before claiming";
+            if (subEl) {
+              subEl.textContent =
+                "Free signature decrypts only your own share. Claimed funds arrive as encrypted cUSDCMock (unwrap anytime to plain USDCMock).";
+            }
+            if (checkBtn && !checkBtn.dataset.origLabel) {
+              checkBtn.textContent = "Check Claimable Amount";
+            }
+          }
+        }
       }
+      if ($("btn-live-claim")) {
+        $("btn-live-claim").hidden = !canClaimNow;
+        if (canClaimNow && !$("btn-live-claim").dataset.origLabel) {
+          $("btn-live-claim").textContent =
+            cachedClaimable && cachedClaimable.raw > 0n
+              ? `Claim $${cachedClaimable.formatted} cUSDCMock`
+              : "Claim My Private Share";
+        }
+      }
+      syncUnwrapButtons();
     };
 
     updateCountdown();
@@ -4593,7 +4887,9 @@ function bindEvents() {
       const acct = requireConnectedAccount();
       const res = await decryptMyCUsdcBalance(acct);
       liveState.decryptedCUsdc = res.formatted;
+      liveState.decryptedCUsdcRaw = res.raw;
       if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = `${res.formatted} cUSDCMock`;
+      syncUnwrapButtons();
       showToast(`Private balance: ${res.formatted} cUSDCMock`);
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
@@ -4601,6 +4897,33 @@ function bindEvents() {
       setLiveProgress("live-setup-progress", "");
       setBtnBusy("btn-live-decrypt-cusdc", false);
     }
+  };
+
+  const handleUnwrapCUsdc = async (overrideRaw = null, progressElId = "live-setup-progress") => {
+    const acct = requireConnectedAccount();
+    let amountRaw = overrideRaw;
+    if (amountRaw === null || amountRaw === undefined) {
+      setLiveProgress(progressElId, "Reading your private cUSDCMock balance before unwrapping...");
+      const balRes = await decryptMyCUsdcBalance(acct);
+      liveState.decryptedCUsdc = balRes.formatted;
+      liveState.decryptedCUsdcRaw = balRes.raw;
+      if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = `${balRes.formatted} cUSDCMock`;
+      amountRaw = balRes.raw;
+    }
+    const rawBig = typeof amountRaw === "bigint" ? amountRaw : BigInt(String(amountRaw || "0"));
+    if (rawBig <= 0n) {
+      throw new Error("You have $0.00 cUSDCMock available to unwrap.");
+    }
+    const res = await unshieldConfidentialToUsdc(acct, rawBig, (stageMsg) => {
+      setLiveProgress(progressElId, stageMsg);
+    });
+    liveState.decryptedCUsdc = null;
+    liveState.decryptedCUsdcRaw = null;
+    liveState.lastCUsdcHandle = "";
+    pushLiveProof("Unwrap -> USDCMock", res.txHash, `${res.amountFormatted} plain USDCMock`);
+    await refreshLiveBalances();
+    showToast(`Unwrapped $${res.amountFormatted} cUSDCMock into plain USDCMock in your wallet!`);
+    return res;
   };
 
   // Global Header Wallet & Network Events
@@ -4662,6 +4985,30 @@ function bindEvents() {
   $("btn-switch-bsc")?.addEventListener("click", handleSwitchChain);
   $("btn-live-refresh-bal")?.addEventListener("click", () => refreshLiveBalances());
   $("btn-live-decrypt-cusdc")?.addEventListener("click", handleRevealCUsdc);
+  $("btn-live-unwrap-cusdc")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-unwrap-cusdc", true, "Unwrapping...");
+    try {
+      await handleUnwrapCUsdc(liveState.decryptedCUsdcRaw, "live-setup-progress");
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-setup-progress", "");
+      setBtnBusy("btn-live-unwrap-cusdc", false);
+      syncUnwrapButtons();
+    }
+  });
+  $("btn-live-unwrap-vault")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-unwrap-vault", true, "Unwrapping...");
+    try {
+      await handleUnwrapCUsdc(null, "live-manage-progress");
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-manage-progress", "");
+      setBtnBusy("btn-live-unwrap-vault", false);
+      syncUnwrapButtons();
+    }
+  });
   $("btn-live-toggle-setup")?.addEventListener("click", () => {
     liveState.setupExpanded = !liveState.setupExpanded;
     syncSetupCardUI();
@@ -4671,8 +5018,11 @@ function bindEvents() {
     window.ethereum.on("accountsChanged", (accounts) => {
       resetZamaSession();
       liveState.decryptedCUsdc = null;
+      liveState.decryptedCUsdcRaw = null;
+      liveState.lastCUsdcHandle = "";
       liveState.notifiedKeys.clear();
       liveState.profileDecryptedByKey.clear();
+      liveState.profileClaimableByKey.clear();
       clearLiveDecryptedResults();
       if (!accounts || accounts.length === 0) {
         clearWalletDisplay("Wallet disconnected");
@@ -4698,7 +5048,11 @@ function bindEvents() {
     });
     window.ethereum.on("chainChanged", (chainHex) => {
       resetZamaSession();
+      liveState.decryptedCUsdc = null;
+      liveState.decryptedCUsdcRaw = null;
+      liveState.lastCUsdcHandle = "";
       liveState.profileDecryptedByKey.clear();
+      liveState.profileClaimableByKey.clear();
       const dec = Number.parseInt(chainHex, 16);
       if (Number.isFinite(dec)) {
         liveState.chainId = dec;
@@ -4743,6 +5097,7 @@ function bindEvents() {
       const res = await deploySilentWillVault(acct);
       liveState.vaultAddress = res.vaultAddress;
       liveState.profileDecryptedByKey.clear();
+      liveState.profileClaimableByKey.clear();
       saveContractAddress(res.vaultAddress);
       if ($("custom-vault-address")) $("custom-vault-address").value = res.vaultAddress;
       pushLiveProof("Deploy SilentWillVault", res.txHash, `Contract ${shortHex(res.vaultAddress, 8, 6)}`);
@@ -4780,6 +5135,7 @@ function bindEvents() {
       }
       liveState.vaultAddress = sharedAddr;
       liveState.profileDecryptedByKey.clear();
+      liveState.profileClaimableByKey.clear();
       saveContractAddress("");
       if ($("custom-vault-address")) $("custom-vault-address").value = sharedAddr;
       syncSetupCardUI();
@@ -4809,6 +5165,7 @@ function bindEvents() {
       if (code.length > 2) {
         liveState.vaultAddress = addr;
         liveState.profileDecryptedByKey.clear();
+        liveState.profileClaimableByKey.clear();
         saveContractAddress(addr);
         showToast(`Attached contract ${shortHex(addr, 8, 6)}`);
         syncSetupCardUI();
@@ -4847,11 +5204,11 @@ function bindEvents() {
       const bal = await readLiveBalances(acct, liveState.vaultAddress);
       const targetHuman = String(liveState.prepAmount || "500");
       const targetRaw = BigInt(Math.round(Number(targetHuman))) * 1_000_000n;
-      const hasCUsdc = !/^0x0+$/.test(bal.cUsdcHandle);
       const needOp = Boolean(liveState.vaultAddress) && !bal.isOperator;
-      const wantTopUp = !hasCUsdc || !needOp;
-      const needMint = wantTopUp && bal.usdcRaw < targetRaw;
-      const needShield = wantTopUp;
+      // CRITICAL: Never skip wrapping based on a non-zero cUsdcHandle!
+      // In ERC-7984 FHEVM, a spent ($0.00) confidential balance still has a non-zero handle.
+      const needMint = bal.usdcRaw < targetRaw;
+      const needShield = true;
 
       const stepsDone = [];
       if (needMint) {
@@ -4873,13 +5230,14 @@ function bindEvents() {
         stepsDone.push("approved");
       }
 
+      liveState.decryptedCUsdc = null;
+      liveState.decryptedCUsdcRaw = null;
+      liveState.lastCUsdcHandle = "";
       await refreshLiveBalances();
       if (!liveState.vaultAddress) {
-        showToast("Test dollars ready! Click Deploy Safe Contract next.");
-      } else if (stepsDone.length === 0) {
-        showToast("Test dollars and approval are already ready");
+        showToast("Test dollars ready! Attach or deploy a Safe Contract next.");
       } else {
-        showToast(`Ready! Completed: ${stepsDone.join(", ")}`);
+        showToast(`Ready! Completed: ${stepsDone.join(", ")} (${formatPrepDollarLabel(targetHuman)} cUSDCMock)`);
       }
     } catch (err) {
       showToast(friendlyWalletError(err), { isError: true });
@@ -4932,6 +5290,37 @@ function bindEvents() {
     });
   });
 
+  const ensureSufficientCUsdcForDeposit = async (acct, vaultAddr, depositAmt, progressElId) => {
+    const depositNum = Number(depositAmt);
+    if (!Number.isFinite(depositNum) || depositNum <= 0) {
+      throw new Error("Enter a positive dollar amount to lock.");
+    }
+    const depositRaw = BigInt(Math.round(depositNum * 1_000_000));
+    setLiveProgress(progressElId, "Verifying your real cUSDCMock balance before locking...");
+    const bal = await readLiveBalances(acct, vaultAddr);
+    const liveHandle = String(bal.cUsdcHandle || "").toLowerCase();
+    if (/^0x0+$/.test(liveHandle)) {
+      throw new Error(
+        "Your wallet has $0.00 private cUSDCMock. Click 'Mint & Wrap Free cUSDCMock' in Step 1 first so your safe never locks $0."
+      );
+    }
+    if (liveState.decryptedCUsdcRaw === null || liveHandle !== liveState.lastCUsdcHandle) {
+      setLiveProgress(progressElId, "Sign once (free) to confirm you have enough private cUSDCMock...");
+      const dec = await decryptMyCUsdcBalance(acct);
+      liveState.lastCUsdcHandle = liveHandle;
+      liveState.decryptedCUsdc = dec.formatted;
+      liveState.decryptedCUsdcRaw = dec.raw;
+      if ($("wallet-cusdc-out")) $("wallet-cusdc-out").textContent = `${dec.formatted} cUSDCMock`;
+      syncUnwrapButtons();
+    }
+    if (liveState.decryptedCUsdcRaw < depositRaw) {
+      throw new Error(
+        `Your wallet only has $${liveState.decryptedCUsdc} cUSDCMock, which is less than $${depositNum.toFixed(2)}. Click 'Mint & Wrap Free cUSDCMock' in Step 1 first so your safe never locks $0.`
+      );
+    }
+    return depositRaw;
+  };
+
   $("btn-live-create-and-lock")?.addEventListener("click", async () => {
     setBtnBusy("btn-live-create-and-lock", true, "Working...");
     let createdVaultId = "";
@@ -4972,6 +5361,9 @@ function bindEvents() {
         guardianThreshold = Math.min(liveState.guardianCount, Math.max(1, liveState.guardianThreshold));
         vetoWindow = liveState.vetoSeconds;
       }
+
+      // Real-money safety guard: verify decrypted cUSDCMock >= depositAmt BEFORE creating vault
+      await ensureSufficientCUsdcForDeposit(acct, vaultAddr, depositAmt, "live-create-progress");
 
       // Persist any typed local nicknames strictly to browser localStorage (NEVER sent onchain)
       for (let i = 0; i < liveState.recipientCount; i++) {
@@ -5040,12 +5432,15 @@ function bindEvents() {
             setLiveProgress("live-create-progress", `Step 2 of 2: ${msg}`);
           },
         });
+        liveState.decryptedCUsdc = null;
+        liveState.decryptedCUsdcRaw = null;
+        liveState.lastCUsdcHandle = "";
         if (dep.operatorTxHash) {
           pushLiveProof("setOperator(vault, 30d)", dep.operatorTxHash, shortHex(vaultAddr, 8, 6));
         }
         pushLiveProof(`deposit #${created.vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
         if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
-        showToast(`Safe #${created.vaultId} created and funded!`);
+        showToast(`Safe #${created.vaultId} created and funded with $${dep.amountFormatted} cUSDCMock!`);
       } catch (depErr) {
         if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = false;
         showToast(`Safe #${created.vaultId} created. Tap Finish Deposit Now whenever you are ready.`);
@@ -5091,6 +5486,7 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const amt = $("live-deposit-amount")?.value || "100";
+      await ensureSufficientCUsdcForDeposit(acct, vaultAddr, amt, "live-manage-progress");
       setFheStepper("live-manage-fhe-stepper", 0);
       const dep = await depositEncryptedToVault({
         walletAddress: acct,
@@ -5102,12 +5498,15 @@ function bindEvents() {
           setLiveProgress("live-manage-progress", msg);
         },
       });
+      liveState.decryptedCUsdc = null;
+      liveState.decryptedCUsdcRaw = null;
+      liveState.lastCUsdcHandle = "";
       if ($("live-finish-deposit-bar")) $("live-finish-deposit-bar").hidden = true;
       if (dep.operatorTxHash) {
         pushLiveProof("setOperator(vault, 30d)", dep.operatorTxHash, shortHex(vaultAddr, 8, 6));
       }
       pushLiveProof(`deposit #${vaultId}`, dep.txHash, `Handle ${shortHex(dep.encryptedHandle, 8, 6)}`);
-      showToast(`Deposited ${dep.amountFormatted} into Vault #${vaultId}`);
+      showToast(`Deposited $${dep.amountFormatted} cUSDCMock into Vault #${vaultId}`);
       await refreshLiveBalances();
       await refreshLiveVaultMeta(vaultId).catch(() => {});
     } catch (err) {
@@ -5301,6 +5700,31 @@ function bindEvents() {
     }
   });
 
+  $("btn-live-check-claimable")?.addEventListener("click", async () => {
+    setBtnBusy("btn-live-check-claimable", true, "Decrypting...");
+    setLiveProgress("live-manage-progress", "Sign once (free) to reveal your exact claimable amount...");
+    try {
+      const acct = requireConnectedAccount();
+      const vaultAddr = requireVaultAddress();
+      const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
+      const res = await decryptClaimableShare({
+        walletAddress: acct,
+        vaultAddress: vaultAddr,
+        vaultId,
+      });
+      const key = `${vaultAddr.toLowerCase()}:${vaultId}`;
+      liveState.profileClaimableByKey.set(key, res);
+      if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+      showToast(`Claimable amount on Vault #${vaultId}: $${res.formatted} cUSDCMock`);
+    } catch (err) {
+      showToast(friendlyWalletError(err), { isError: true });
+    } finally {
+      setLiveProgress("live-manage-progress", "");
+      setBtnBusy("btn-live-check-claimable", false);
+      if (liveState.vaultMeta) renderLiveVaultMeta(liveState.vaultMeta);
+    }
+  });
+
   $("btn-live-claim")?.addEventListener("click", async () => {
     setBtnBusy("btn-live-claim", true, "Claiming...");
     setLiveProgress("live-manage-progress", "Confirm private claim in your wallet...");
@@ -5309,10 +5733,16 @@ function bindEvents() {
       const vaultAddr = requireVaultAddress();
       const vaultId = liveState.vaultId || $("live-vault-id")?.value.trim() || "1";
       const res = await claimLiveShare({ walletAddress: acct, vaultAddress: vaultAddr, vaultId });
+      const key = `${vaultAddr.toLowerCase()}:${vaultId}`;
+      liveState.decryptedCUsdc = null;
+      liveState.decryptedCUsdcRaw = null;
+      liveState.lastCUsdcHandle = "";
+      liveState.profileClaimableByKey.delete(key);
+      liveState.profileDecryptedByKey.delete(key);
       clearLiveDecryptedResults();
       pushLiveProof(`claim #${vaultId}`, res.txHash, "Zero-masked ERC-7984 transfer");
       renderProofCard(proofData || PROOF_FALLBACK);
-      showToast("Claim confirmed! Tap Reveal My Private Values to read it.");
+      showToast("Claim confirmed! Your private cUSDCMock arrived. Tap Reveal or Unwrap to plain USDCMock.");
       await refreshLiveBalances();
       await refreshLiveVaultMeta(vaultId).catch(() => {});
       refreshMyVaultInbox({ silent: true }).catch(() => {});
@@ -5493,6 +5923,8 @@ function bindEvents() {
 
   liveActions = {
     refreshLiveVaultMeta,
+    refreshLiveBalances,
+    unwrapCUsdc: (raw) => handleUnwrapCUsdc(raw, "live-manage-progress"),
     handleWalletConnect,
     refreshMyVaultInbox,
     renderLiveInbox,

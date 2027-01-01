@@ -49,9 +49,16 @@
           <img
             src="/assets/logo-full.png"
             alt="SilentWill"
-            class="brand-logo-img"
+            class="brand-logo-img brand-logo-full"
             width="144"
             height="49"
+          />
+          <img
+            src="/assets/logo-mark.png"
+            alt="SilentWill"
+            class="brand-logo-img brand-logo-mark"
+            width="34"
+            height="34"
           />
         </a>
 
@@ -102,7 +109,8 @@
           </button>
           <button type="button" class="guide-trigger-btn claim-profile-btn" id="btn-claim-profile" aria-label="Open Claim Profile">
             <span class="notif-dot" id="claim-profile-dot" hidden aria-hidden="true"></span>
-            <span>Claim Profile</span>
+            <span class="claim-label-full">Claim Profile</span>
+            <span class="claim-label-short">Claims</span>
           </button>
           <button type="button" class="network-label" id="header-network-btn" title="Active network: BNB Smart Chain Testnet">
             <span class="network-dot" aria-hidden="true"></span>
@@ -738,6 +746,7 @@
                 </div>
                 <div class="balance-strip-actions">
                   <button type="button" class="ghost-btn" id="btn-live-decrypt-cusdc">Reveal</button>
+                  <button type="button" class="secondary-btn" id="btn-live-unwrap-cusdc" hidden>Unwrap to USDCMock</button>
                   <button type="button" class="ghost-btn" id="btn-live-refresh-bal">Refresh</button>
                 </div>
               </div>
@@ -1042,12 +1051,23 @@
             <div class="live-people-list" id="live-vault-people-list"></div>
           </div>
 
+          <!-- Unlocked Beneficiary Claimable Amount Banner (strictly shown only after vault unlocks) -->
+          <div class="claimable-banner live-mt-sm" id="live-claimable-banner" hidden>
+            <div class="claimable-banner-copy">
+              <span class="lens-eyebrow jade-text">Safe Unlocked · Claim Open</span>
+              <strong id="live-claimable-amount">Tap below to see your exact claimable amount before claiming</strong>
+              <span class="field-help" id="live-claimable-sub">Free signature decrypts only your own share. Claimed funds arrive as encrypted cUSDCMock (unwrap anytime to plain USDCMock).</span>
+            </div>
+            <button type="button" class="secondary-btn" id="btn-live-check-claimable">Check Claimable Amount</button>
+          </div>
+
           <div class="live-manage-actions live-mt">
             <button type="button" class="secondary-btn" id="btn-live-approve-trigger" hidden>Approve Emergency Unlock</button>
             <button type="button" class="primary-btn" id="btn-live-activate" hidden>Unlock Safe Now</button>
             <button type="button" class="danger-outline-btn" id="btn-live-veto" hidden>I'm Fine, Cancel Unlock</button>
             <button type="button" class="primary-btn" id="btn-live-claim" hidden>Claim My Private Share</button>
             <button type="button" class="primary-btn" id="btn-live-decrypt-vault">Reveal My Private Values</button>
+            <button type="button" class="secondary-btn" id="btn-live-unwrap-vault" hidden>Unwrap cUSDCMock to Plain USDCMock</button>
           </div>
 
           <p class="field-help live-mt-sm" id="live-role-tip" hidden></p>
@@ -1364,6 +1384,30 @@
         <div class="claim-profile-scan-status" id="claim-profile-scan-status" hidden role="status" aria-live="polite">
           <span class="scan-spinner" id="claim-profile-spinner" hidden aria-hidden="true"></span>
           <span class="mono-dim" id="claim-profile-scan-text">Ready to scan</span>
+        </div>
+        <div class="profile-tabs" id="claim-profile-tabs" role="tablist" aria-label="Filter vaults by claim status">
+          <button
+            type="button"
+            class="profile-tab is-active"
+            id="tab-profile-open"
+            data-profile-tab="open"
+            role="tab"
+            aria-selected="true"
+          >
+            <span>Open Claims</span>
+            <span class="profile-tab-count tabular" id="profile-open-count">0</span>
+          </button>
+          <button
+            type="button"
+            class="profile-tab"
+            id="tab-profile-claimed"
+            data-profile-tab="claimed"
+            role="tab"
+            aria-selected="false"
+          >
+            <span>Claimed Vaults</span>
+            <span class="profile-tab-count tabular" id="profile-claimed-count">0</span>
+          </button>
         </div>
         <div class="claim-profile-list" id="claim-profile-list"></div>
         <div class="claim-profile-alt-box" id="profile-alt-contract-wrap">
