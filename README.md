@@ -4,7 +4,7 @@
 
 Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain Finance*).
 
-- **Live Web App (Landing Page -> Launch App):** https://silentwill-824579265340.europe-west2.run.app
+- **Live Web App (Landing Page -> Launch App):** https://silentwill.cloud.run
 - **Public GitHub Repository:** https://github.com/Tunde611/silentwill
 - **Shared `SilentWillVault` Contract (BSC Testnet, Chain ID 97):** [`0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81`](https://testnet.bscscan.com/address/0x63EA7fEAfCcaE005667Ca3eeB1DEeb5618EC8d81) (trustless multi-vault contract with zero global admin or owner privileges)
 
@@ -44,7 +44,7 @@ Built for the **BNB Chain Privacy Hackathon: Zama Track** (*Confidential Onchain
 
 ## Quick Start for Judges (Zero External Token Hunting)
 
-1. Open https://silentwill-824579265340.europe-west2.run.app and click **Launch App**.
+1. Open https://silentwill.cloud.run and click **Launch App**.
 2. Explore **Vault Story** immediately (no wallet needed): click **Quietly cut Slot 2 (30% -> 0%)**, compare the **4-Slot Ciphertext Handles** diff against **Check In Now**, and toggle **Preview Beneficiary Alert**.
 3. Switch to the **BSC Testnet** tab and connect MetaMask or Rabby on **BNB Smart Chain Testnet (Chain ID 97)**.
 4. Grab free `tBNB` gas via the **Need tBNB? Faucet** link (the only external faucet needed), then tap **Mint & Wrap Free cUSDCMock (\$500)** inside Step 1 to auto-mint, shield, and authorize the pre-attached shared contract (`0x63EA...8d81`).
